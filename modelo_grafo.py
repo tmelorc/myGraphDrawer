@@ -249,7 +249,7 @@ class ModeloGrafo:
         if not eh_planar:
             self.sub_grafo_nao_planar = list(sub_grafo.edges())
 
-            print(self.sub_grafo_nao_planar)
+            # print(self.sub_grafo_nao_planar)
 
         return "Sim" if eh_planar else "Não"
 

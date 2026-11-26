@@ -6,7 +6,7 @@
 import math
 import networkx as nx
 from typing import Dict, List, Optional, Set, Tuple
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QEasingCurve, QVariantAnimation
 from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
@@ -279,10 +279,11 @@ class CanvasGrafo(QWidget):
             pos_nx,
             largura=float(max(400, self.width())),
             altura=float(max(300, self.height())))
-        for vid, (x, y) in pos.items():
-            self.modelo.atualizar_posicao(vid, x, y)
+        # for vid, (x, y) in pos.items():
+        #     self.modelo.atualizar_posicao(vid, x, y)
+        # self.update()
+        self.animar_para_layout(pos, duracao_ms=500)
 
-        self.update()
         self.mensagem_status.emit(f"Layout '{nome}' aplicado.", 3000)
 
     # =================================================================
@@ -748,3 +749,94 @@ class CanvasGrafo(QWidget):
             self.update()
         else:
             super().keyPressEvent(event)
+
+    def animar_para_layout(
+        self,
+        novo_grafo,
+        duracao_ms: int = 500,
+    ) -> None:
+        """
+        Anima suavemente a transição das posições dos vértices (e consequentemente
+        das arestas) do grafo atual para as posições de um novo grafo isomorfo.
+
+        Args:
+            novo_grafo: Instância do modelo com as novas coordenadas dos vértices
+                        (ou dict {id_vertice: (x, y)}).
+            duracao_ms: Duração total da animação em milissegundos.
+        """
+        # 1. Interrompe qualquer animação de layout anterior ainda em andamento
+        if getattr(self, "_animacao_layout", None) is not None:
+            self._animacao_layout.stop()
+
+        # 2. Extrai o mapa de posições destino {vid: (x_final, y_final)}
+        posicoes_finais: dict[int, tuple[float, float]] = {}
+        if isinstance(novo_grafo, dict):
+            posicoes_finais = dict(novo_grafo)
+        elif hasattr(novo_grafo, "vertices"):
+            # Adapte conforme a estrutura de vertices do seu ModeloGrafo:
+            # Caso A: dict {vid: (x, y)} ou {vid: QPointF}
+            # Caso B: dict {vid: objeto_vertice} com atributos .x e .y
+            for vid, dados in novo_grafo.vertices.items():
+                if isinstance(dados, (tuple, list)):
+                    posicoes_finais[vid] = (float(dados[0]), float(dados[1]))
+                elif hasattr(dados, "x") and hasattr(dados, "y"):
+                    posicoes_finais[vid] = (float(dados.x), float(dados.y))
+
+        # 3. Captura as posições iniciais apenas dos vértices presentes em ambos
+        posicoes_iniciais: dict[int, tuple[float, float]] = {}
+        for vid in self.modelo.posicoes:
+            if vid in posicoes_finais:
+                dados_atuais = self.modelo.posicoes[vid]
+                if isinstance(dados_atuais, (tuple, list)):
+                    posicoes_iniciais[vid] = (
+                        float(dados_atuais[0]), float(dados_atuais[1]))
+                elif hasattr(dados_atuais, "x") and hasattr(dados_atuais, "y"):
+                    posicoes_iniciais[vid] = (
+                        float(dados_atuais.x), float(dados_atuais.y))
+
+        if not posicoes_iniciais:
+            return
+
+        # 4. Configura a animação interpolando t de 0.0 a 1.0
+        animacao = QVariantAnimation(self)
+        animacao.setDuration(duracao_ms)
+        animacao.setStartValue(0.0)
+        animacao.setEndValue(1.0)
+        animacao.setEasingCurve(QEasingCurve.Type.InOutCubic)
+
+        def _atualizar_quadro(progresso: float) -> None:
+            for vid, (x0, y0) in posicoes_iniciais.items():
+                x1, y1 = posicoes_finais[vid]
+                nx = x0 + (x1 - x0) * progresso
+                ny = y0 + (y1 - y0) * progresso
+                self._definir_posicao_vertice(vid, nx, ny)
+
+            self.update()
+
+        def _ao_finalizar() -> None:
+            # Garante precisão exata nas coordenadas finais e atualiza tabelas/estado
+            for vid, (x1, y1) in posicoes_finais.items():
+                if vid in posicoes_iniciais:
+                    self._definir_posicao_vertice(vid, x1, y1)
+            self.update()
+
+        animacao.valueChanged.connect(_atualizar_quadro)
+        animacao.finished.connect(_ao_finalizar)
+
+        self._animacao_layout = animacao
+        animacao.start()
+
+    def _definir_posicao_vertice(self, vid: int, x: float, y: float) -> None:
+        """Atualiza a coordenada (x, y) de um vértice no modelo atual."""
+        # Se o seu ModeloGrafo já tiver um método mover_vertice(vid, x, y), use-o aqui:
+        if hasattr(self.modelo, "mover_vertice"):
+            self.modelo.mover_vertice(vid, x, y)
+            return
+
+        # Caso contrário, atualiza diretamente na estrutura de vértices:
+        vertice = self.modelo.posicoes[vid]
+        if isinstance(vertice, tuple):
+            self.modelo.posicoes[vid] = (x, y)
+        elif hasattr(vertice, "x") and hasattr(vertice, "y"):
+            vertice.x = x
+            vertice.y = y
