@@ -1,3 +1,13 @@
+# Novo arquivo: SP_FileIcon
+
+# Abrir pasta/arquivo: SP_DialogOpenButton ou SP_DirOpenIcon
+
+# Desfazer / Voltar: SP_ArrowBack
+
+# Refazer / Avançar: SP_ArrowForward
+
+# Lixeira / Limpar: SP_TrashIcon
+
 import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import networkx as nx

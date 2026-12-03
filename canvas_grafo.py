@@ -41,8 +41,9 @@ class CanvasGrafo(QWidget):
         self.setMouseTracking(True)
 
         # Estado de interação
-        self.modo_aresta: bool = False
-        self.modo_vertice: bool = not self.modo_aresta
+        self._modo = "vertice"
+        self.modo_aresta: bool = False   # única fonte de verdade do modo
+        # self.modo_vertice: bool = not self.modo_aresta
         self._vertice_hover: Optional[int] = None
         self._aresta_hover: Optional[Tuple[int, int]] = None
 
@@ -130,6 +131,15 @@ class CanvasGrafo(QWidget):
     # 1. CONTROLE DE MODOS E SELEÇÃO
     # =================================================================
 
+    # def definir_modo(self, modo: str) -> None:
+    #     """Define o modo de interação do canvas ('vertice' ou 'aresta')."""
+    #     if modo not in ("vertice", "aresta"):
+    #         raise ValueError(f"Modo inválido: {modo}")
+
+    #     self._modo = modo
+    #     self._vertice_origem_aresta = None  # Cancela aresta pela metade se trocar de modo
+    #     self.update()
+
     def definir_modo_aresta(self, ativo: bool) -> None:
         if self.modo_aresta == ativo:
             return
@@ -154,8 +164,8 @@ class CanvasGrafo(QWidget):
             # )
         self.update()
 
-    def alternar_modo_aresta(self) -> None:
-        self.definir_modo_aresta(not self.modo_aresta)
+    # def alternar_modo_aresta(self) -> None:
+    #     self.definir_modo_aresta(not self.modo_aresta)
 
     def _limpar_selecao(self) -> None:
         self._vertices_selecionados.clear()
@@ -195,7 +205,7 @@ class CanvasGrafo(QWidget):
         vid = self.modelo.adicionar_vertice(x, y)
         self.grafo_alterado.emit()
         self.update()
-        notificar_sequencia(Mensagem.VERTICE_CRIADO, Mensagem.MODO_VERTICE, params_temp={
+        notificar_sequencia(Mensagem.VERTICE_CRIADO, self._mensagem_do_modo(), params_temp={
             "vid": vid, "x": x, "y": y})
         return vid
 
@@ -734,18 +744,26 @@ class CanvasGrafo(QWidget):
             self.update()
         super().leaveEvent(event)
 
+    def _mensagem_do_modo(self) -> Mensagem:
+        return Mensagem.MODO_ARESTA if self.modo_aresta else Mensagem.MODO_VERTICE
+
+    def _mostrar_mensagem_do_modo(self) -> None:
+        """Reexibe na barra de status a mensagem padrão do modo atual."""
+        definir_mensagem_principal(
+            Mensagem.MODO_ARESTA if self.modo_aresta else Mensagem.MODO_VERTICE)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
             if self._origem_aresta is not None:
                 self._origem_aresta = None
-                self.mensagem_status.emit("", 0)
+                # self.mensagem_status.emit("", 0)
             elif self.modo_aresta:
                 self.definir_modo_aresta(False)
-                self.mensagem_status.emit("", 0)
+                # self.mensagem_status.emit("", 0)
             else:
                 self._limpar_selecao()
                 self.limpar_destaques_algoritmos()
-                self.mensagem_status.emit("", 0)
+                # self.mensagem_status.emit("", 0)
             self.update()
         else:
             super().keyPressEvent(event)
@@ -840,3 +858,7 @@ class CanvasGrafo(QWidget):
         elif hasattr(vertice, "x") and hasattr(vertice, "y"):
             vertice.x = x
             vertice.y = y
+
+    @property
+    def modo_vertice(self) -> bool:
+        return not self.modo_aresta

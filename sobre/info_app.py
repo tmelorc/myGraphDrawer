@@ -69,7 +69,8 @@ ATALHOS_MOUSE: List[Tuple[str, str]] = [
 ]
 
 ATALHOS_TECLADO: List[Tuple[str, str]] = [
-    ("E", "Liga ou desliga o modo aresta."),
+    ("E", "Ativa o modo aresta."),
+    ("V", "Ativa o modo vértice."),
     ("Esc", "Cancela a ação atual: origem da aresta, modo aresta ou "
             "seleção e destaques (nessa ordem)."),
     ("Delete", "Exclui a seleção."),

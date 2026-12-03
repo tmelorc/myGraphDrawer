@@ -72,8 +72,16 @@ class _CanalStatus(QObject):
     def definir_principal(self, texto: str, exibir_agora: bool = True) -> None:
         """Atualiza a mensagem fixa padrão e, opcionalmente, já a exibe."""
         self._mensagem_principal = texto
-        if exibir_agora and not self._timer.isActive():
-            self.nova_mensagem.emit(self._mensagem_principal, 0)
+        if not exibir_agora:
+            if self._timer.isActive():
+                # Quando a mensagem temporária expirar, mostra a NOVA mensagem padrão
+                self._pendente = (texto, 0)
+            return
+
+        # Exibir agora: interrompe qualquer mensagem temporária e a "seguinte" agendada
+        self._timer.stop()
+        self._pendente = None
+        self.nova_mensagem.emit(texto, 0)
 
     def enviar(self, texto: str, duracao: int) -> None:
         # Cancela qualquer mensagem agendada anteriormente para não haver conflito

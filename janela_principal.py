@@ -1,11 +1,43 @@
 # todo: implementar a funcao modo vertice para alternar com modo aresta
 # bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg msg principal reaparecer
 
+"""
+SP_ArrowBack 	SP_DirIcon 	SP_MediaSkipBackward
+SP_ArrowDown 	SP_DirLinkIcon 	SP_MediaSkipForward
+SP_ArrowForward 	SP_DirOpenIcon 	SP_MediaStop
+SP_ArrowLeft 	SP_DockWidgetCloseButton 	SP_MediaVolume
+SP_ArrowRight 	SP_DriveCDIcon 	SP_MediaVolumeMuted
+SP_ArrowUp 	SP_DriveDVDIcon 	SP_MessageBoxCritical
+SP_BrowserReload 	SP_DriveFDIcon 	SP_MessageBoxInformation
+SP_BrowserStop 	SP_DriveHDIcon 	SP_MessageBoxQuestion
+SP_CommandLink 	SP_DriveNetIcon 	SP_MessageBoxWarning
+SP_ComputerIcon 	SP_FileDialogBack 	SP_TitleBarCloseButton
+SP_CustomBase 	SP_FileDialogContentsView 	SP_TitleBarContextHelpButton
+SP_DesktopIcon 	SP_FileDialogDetailedView 	SP_TitleBarMaxButton
+SP_DialogApplyButton 	SP_FileDialogEnd 	SP_TitleBarMenuButton
+SP_DialogCancelButton 	SP_FileDialogInfoView 	SP_TitleBarMinButton
+SP_DialogCloseButton 	SP_FileDialogListView 	SP_TitleBarNormalButton
+SP_DialogDiscardButton 	SP_FileDialogNewFolder 	SP_TitleBarShadeButton
+SP_DialogHelpButton 	SP_FileDialogStart 	SP_TitleBarUnshadeButton
+SP_DialogNoButton 	SP_FileDialogToParent 	SP_ToolBarHorizontalExtensionButton
+SP_DialogOkButton 	SP_FileIcon 	SP_ToolBarVerticalExtensionButton
+SP_DialogResetButton 	SP_FileLinkIcon 	SP_TrashIcon
+SP_DialogSaveButton 	SP_MediaPause 	SP_VistaShield
+SP_DialogYesButton 	SP_MediaPlay 	
+SP_DirClosedIcon 	SP_MediaSeekBackward 	
+SP_DirHomeIcon 	SP_MediaSeekForward
+"""
+
 import numpy as np
 from typing import List
-from PyQt6.QtCore import Qt
+from pathlib import Path
+
+from PyQt6.QtCore import Qt, QByteArray
 # from PyQt6.QtGui import QAction, QColor, QKeySequence
-from PyQt6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QBrush
+from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup
+from PyQt6.QtSvg import QSvgRenderer
+
+
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -22,6 +54,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -45,6 +78,42 @@ from mensagens import conectar_status_bar, Mensagem, notificar, notificar_sequen
 
 
 LIMITE_VERTICES_MATRIZ = 60
+
+BASE_DIR = Path(__file__).resolve().parent
+PASTA_ICONES = BASE_DIR    # ajuste se os ícones ficam em outra pasta
+
+# SVG_ALTERNAR_MODO = "modo_vertice_aresta.svg"
+SVG_MODO_VERTICE = "icone_modo_vertice"
+SVG_MODO_ARESTA = "icone_modo_aresta"
+SVG_LIMPAR_DESTAQUES = "icone_limpar_destaques"
+
+
+def carregar_icone_app(nome: str) -> QIcon:
+    """Procura o ícone ao lado deste arquivo (e em assets/), com ou sem extensão,
+    independentemente do diretório de onde o programa foi executado."""
+    for pasta in (PASTA_ICONES, BASE_DIR):
+        for sufixo in ("", ".svg", ".png"):
+            caminho = pasta / f"{nome}{sufixo}"
+            if caminho.is_file():
+                return QIcon(str(caminho))
+    print(
+        f"AVISO: ícone '{nome}' não encontrado em {PASTA_ICONES} nem em {BASE_DIR}")
+    return QIcon()
+
+# if not caminho_svg.exists():
+#     print(f"AVISO: SVG não encontrado em {caminho_svg}")
+
+# self.icones["alternar_modo"] = QIcon(str(caminho_svg))
+
+
+# def icone_de_svg(svg_texto: str, tamanho: int = 24) -> QIcon:
+#     renderer = QSvgRenderer(QByteArray(svg_texto.encode("utf-8")))
+#     pixmap = QPixmap(tamanho, tamanho)
+#     pixmap.fill(Qt.GlobalColor.transparent)
+#     painter = QPainter(pixmap)
+#     renderer.render(painter)
+#     painter.end()
+#     return QIcon(pixmap)
 
 
 class JanelaPrincipal(QMainWindow):
@@ -84,6 +153,7 @@ class JanelaPrincipal(QMainWindow):
         splitter.setCollapsible(0, False)
         self.setCentralWidget(splitter)
 
+        self._criar_icones()
         self._criar_acoes()
         self._criar_menus()
         self._criar_toolbar()
@@ -98,91 +168,184 @@ class JanelaPrincipal(QMainWindow):
         # atalho_nao_planar = QShortcut(QKeySequence("Ctrl+K"), self)
         # atalho_nao_planar.activated.connect(self.canvas.destacar_subgrafo_nao_planar)
 
+        self._definir_modo_inicial()
         self.atualizar_painel_analise()
 
+    # def _definir_modo_inicial(self) -> None:
+    #     self.cena.definir_modo("vertice")
+    #     definir_mensagem_principal(Mensagem.MODO_VERTICE)
+
+    #     # Sincroniza o estado visual da QAction na toolbar (caso seja checkable)
+    #     if hasattr(self, "acao_alternar_modo"):
+    #         self.acao_alternar_modo.blockSignals(True)
+    #         # False = Vértice, True = Aresta
+    #         self.acao_alternar_modo.setChecked(False)
+    #         self.acao_alternar_modo.setIcon(self.icones["modo_vertice"])
+    #         self.acao_alternar_modo.setText("Modo: Vértice")
+    #         self.acao_alternar_modo.blockSignals(False)
     # =========================================================================
-    # 1. AÇÕES, MENUS E BARRA DE FERRAMENTAS
+    # 1. ÍCONES, AÇÕES, MENUS E BARRA DE FERRAMENTAS
     # =========================================================================
 
+    def _criar_icones(self) -> None:
+        """Carrega os ícones padrão do sistema mais usados na interface."""
+        # QIcon("assets/planar.svg")
+        estilo = self.style()
+        sp = QStyle.StandardPixmap
+
+        self.icones: dict[str, QIcon] = {
+            # Arquivos e persistência
+            "novo": estilo.standardIcon(sp.SP_FileIcon),
+            "abrir": estilo.standardIcon(sp.SP_DialogOpenButton),
+            "salvar": estilo.standardIcon(sp.SP_DialogSaveButton),
+            "salvar_como": estilo.standardIcon(sp.SP_DialogSaveButton),
+            "exportar": estilo.standardIcon(sp.SP_DriveFDIcon),
+
+            # Edição e histórico
+            # "alternar_modo": QIcon(SVG_ALTERNAR_MODO),
+            "modo_vertice": carregar_icone_app(SVG_MODO_VERTICE),
+            "modo_aresta": carregar_icone_app(SVG_MODO_ARESTA),
+            "desfazer": estilo.standardIcon(sp.SP_ArrowBack),
+            "refazer": estilo.standardIcon(sp.SP_ArrowForward),
+            "limpar": estilo.standardIcon(sp.SP_DialogResetButton),
+            "limpar_destaques": carregar_icone_app(SVG_LIMPAR_DESTAQUES),
+            "atualizar": estilo.standardIcon(sp.SP_BrowserReload),
+            "aplicar": estilo.standardIcon(sp.SP_DialogApplyButton),
+            "cancelar": estilo.standardIcon(sp.SP_DialogCancelButton),
+            "excluir": estilo.standardIcon(sp.SP_DialogDiscardButton),
+
+            # Algoritmos, visualização e diagnóstico
+            "executar": estilo.standardIcon(sp.SP_MediaPlay),
+            "parar": estilo.standardIcon(sp.SP_MediaStop),
+            "info": estilo.standardIcon(sp.SP_MessageBoxInformation),
+            "aviso": estilo.standardIcon(sp.SP_MessageBoxWarning),
+            "erro": estilo.standardIcon(sp.SP_MessageBoxCritical),
+
+            # Ajuda
+            "sobre": estilo.standardIcon(sp.SP_MessageBoxInformation),
+            "ajuda": estilo.standardIcon(sp.SP_TitleBarContextHelpButton),
+        }
+
     def _criar_acoes(self) -> None:
-        self.acao_novo = QAction("Novo Grafo", self)
+        # Ações do Menu Arquivo
+        self.acao_novo = QAction(self.icones["novo"], "Novo Grafo", self)
+        self.acao_abrir = QAction(self.icones["abrir"], "Abrir...", self)
+        self.acao_salvar = QAction(self.icones["salvar"], "Salvar", self)
+        self.acao_salvar_como = QAction("Salvar Como...", self)
+        self.acao_exportar_csv = QAction(
+            self.icones["exportar"], "Exportar Matriz CSV...", self)
+        self.acao_exportar_png = QAction("Exportar PNG...", self)
+        self.acao_sair = QAction("Sair", self)
+
+        # Ações do Menu Editar
+        self.acao_selecionar_tudo = QAction("Selecionar Tudo", self)
+        self.acao_excluir = QAction(
+            self.icones["excluir"], "Excluir Selecionado", self)
+        self.acao_limpar = QAction(
+            self.icones["excluir"], "Limpar Tudo", self)
+        self.acao_limpar_destaques = QAction("Limpar Cores/Destaques", self)
+
+        # self.acao_modo_vertice = QAction(
+        #     self.icones["modo_vertice"], "Modo Vértice", self)
+        # self.acao_modo_aresta = QAction(
+        #     self.icones["modo_aresta"], "Modo Aresta", self)
+
+        # Modos de edição: mutuamente exclusivos, como botões de rádio
+        self.acao_modo_vertice = QAction(
+            self.icones["modo_vertice"], "Modo Vértice", self)
+        self.acao_modo_aresta = QAction(
+            self.icones["modo_aresta"], "Modo Aresta", self)
+        self.acao_modo_vertice.setShortcut("V")
+        self.acao_modo_vertice.setCheckable(True)
+        # o canvas começa em modo vértice
+        self.acao_modo_vertice.setChecked(True)
+        self.acao_modo_vertice.triggered.connect(
+            lambda checked=False: self.cena.definir_modo_aresta(False))
+
+        self.acao_modo_aresta.setShortcut("E")
+        self.acao_modo_aresta.setCheckable(True)
+        self.acao_modo_aresta.triggered.connect(
+            lambda checked=False: self.cena.definir_modo_aresta(True))
+
+        self.grupo_modos = QActionGroup(self)
+        self.grupo_modos.setExclusive(True)
+        self.grupo_modos.addAction(self.acao_modo_vertice)
+        self.grupo_modos.addAction(self.acao_modo_aresta)
+
+        # Ações do Menu Algorítmo
+        self.acao_componentes = QAction("Componentes Conexas", self)
+        self.acao_caminho_minimo = QAction("Caminho Mínimo...", self)
+        self.acao_sub_grafo_nao_planar = QAction("Não planaridade", self)
+        self.acao_caminho_hamiltoniano = QAction(
+            "Caminho Hamiltoniano", self)
+        self.acao_pontes = QAction("Pontes", self)
+
+        # Ações do Menu Ajuda
+        self.acao_sobre = QAction(self.icones["sobre"], "&Sobre", self)
+
+        # ATALHOS
         self.acao_novo.setShortcut(QKeySequence.StandardKey.New)
         self.acao_novo.triggered.connect(self.novo_grafo)
 
-        self.acao_abrir = QAction("Abrir JSON...", self)
         self.acao_abrir.setShortcut(QKeySequence.StandardKey.Open)
         self.acao_abrir.triggered.connect(self.abrir_json)
 
-        self.acao_salvar = QAction("Salvar JSON...", self)
         self.acao_salvar.setShortcut(QKeySequence.StandardKey.Save)
-        self.acao_salvar.triggered.connect(self.salvar_json)
+        self.acao_salvar.triggered.connect(self._ao_salvar_grafo)
 
-        self.acao_salvar_csv = QAction("Exportar Matriz CSV...", self)
-        self.acao_salvar_csv.triggered.connect(self.salvar_matriz_csv)
+        self.acao_salvar_como.setShortcut("Ctrl+Shift+S")
+        self.acao_salvar_como.triggered.connect(self.salvar_json)
 
-        self.acao_exportar_png = QAction("Exportar PNG...", self)
-        self.acao_exportar_png.triggered.connect(self.exportar_png)
-
-        self.acao_sair = QAction("Sair", self)
         self.acao_sair.setShortcut(QKeySequence.StandardKey.Quit)
         self.acao_sair.triggered.connect(self.close)
 
-        self.acao_modo_aresta = QAction("Modo Aresta (E)", self)
-        self.acao_modo_aresta.setShortcut("E")
-        self.acao_modo_aresta.setCheckable(True)
-        self.acao_modo_aresta.triggered.connect(self.cena.definir_modo_aresta)
+        self.acao_exportar_csv.triggered.connect(self.salvar_matriz_csv)
+        self.acao_exportar_png.triggered.connect(self.exportar_png)
 
-        self.acao_modo_vertice = QAction("Modo Vértice (V)", self)
-        self.acao_modo_vertice.setShortcut("V")
-        self.acao_modo_vertice.setCheckable(True)
-        self.acao_modo_vertice.triggered.connect(
-            self.cena.alternar_modo_aresta)  # <--- arrumar aqui?
-        self.addAction(self.acao_modo_vertice)
+        # self.acao_modo_aresta.setShortcut("E")
+        # self.acao_modo_aresta.setCheckable(True)
+        # self.acao_modo_aresta.triggered.connect(self.cena.definir_modo_aresta)
 
-        self.acao_excluir = QAction("Excluir Selecionado", self)
+        # self.acao_modo_vertice.setShortcut("V")
+        # self.acao_modo_vertice.setCheckable(True)
+        # self.acao_modo_vertice.triggered.connect(
+        #     self.cena.alternar_modo_aresta)  # <--- arrumar aqui?
+
+        # self.addAction(self.acao_modo_vertice)
+
         self.acao_excluir.setShortcut("Delete")
         self.acao_excluir.triggered.connect(self.cena.excluir_selecionados)
 
-        self.acao_caminho_minimo = QAction("Caminho Mínimo...", self)
+        # Gatilhos para demais ações
         self.acao_caminho_minimo.triggered.connect(
             self.executar_caminho_minimo)
 
-        self.acao_componentes = QAction("Componentes Conexas", self)
         self.acao_componentes.triggered.connect(
             self.executar_componentes_conexas)
 
         # self.arvore_geradora = QAction("Árvore Geradora", self)
         # self.arvore_geradora.triggered.connect(self.executar_arvore_geradora)
 
-        self.acao_limpar_destaques = QAction("Limpar Cores/Destaques", self)
-        self.acao_limpar_destaques.triggered.connect(
-            self.cena.limpar_destaques_algoritmos)
+        self.acao_limpar_destaques = QAction(
+            self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
 
-        self.acao_selecionar_tudo = QAction("Selecionar Tudo", self)
         self.acao_selecionar_tudo.setShortcut("Ctrl+A")
         self.acao_selecionar_tudo.triggered.connect(self.cena.selecionar_tudo)
 
         # teste de ação para destacar subgrafo não planar
-        self.acao_sub_grafo_nao_planar = QAction("Não planaridade", self)
         self.acao_sub_grafo_nao_planar.setShortcut("Ctrl+K")
         self.acao_sub_grafo_nao_planar.triggered.connect(
             self.cena.destacar_subgrafo_nao_planar)
         self.addAction(self.acao_sub_grafo_nao_planar)
-
-        self.acao_caminho_hamiltoniano = QAction(
-            "Caminho Hamiltoniano", self)
         self.acao_caminho_hamiltoniano.triggered.connect(
             self.cena.destacar_caminho_hamiltoniano
         )
-
-        self.acao_pontes = QAction("Pontes", self)
         self.acao_pontes.triggered.connect(self.executar_pontes)
 
         self.acao_arvore_geradora = QAction("Árvore(s) Geradora(s)", self)
         self.acao_arvore_geradora.triggered.connect(
             self.executar_arvore_geradora)
 
-        self.acao_sobre = QAction("&Sobre", self)
         self.acao_sobre.triggered.connect(self.mostrar_sobre)
 
     def _criar_menus(self) -> None:
@@ -192,18 +355,20 @@ class JanelaPrincipal(QMainWindow):
         menu_arquivo.addAction(self.acao_novo)
         menu_arquivo.addAction(self.acao_abrir)
         menu_arquivo.addAction(self.acao_salvar)
-        menu_arquivo.addAction(self.acao_salvar)
+        menu_arquivo.addAction(self.acao_salvar_como)
         menu_arquivo.addSeparator()
-        menu_arquivo.addAction(self.acao_salvar_csv)
+        menu_arquivo.addAction(self.acao_exportar_csv)
         menu_arquivo.addAction(self.acao_exportar_png)
         menu_arquivo.addSeparator()
         menu_arquivo.addAction(self.acao_sair)
 
         menu_editar = barra_menu.addMenu("&Editar")
         menu_editar.addAction(self.acao_selecionar_tudo)
+        menu_editar.addAction(self.acao_limpar_destaques)
         menu_editar.addAction(self.acao_excluir)
         menu_editar.addSeparator()
         menu_editar.addAction(self.acao_modo_aresta)
+        menu_editar.addAction(self.acao_modo_vertice)
 
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
@@ -230,6 +395,28 @@ class JanelaPrincipal(QMainWindow):
         menu_ajuda.addAction(self.acao_sobre)
 
     def _criar_toolbar(self) -> None:
+        # 1. Cria a barra de ferramentas
+        toolbar_buttons = self.addToolBar("Arquivo")
+        toolbar_buttons.setMovable(False)  # Opcional: trava a barra no topo
+
+        # 2. Obtém ícones do tema do sistema
+        # icone_novo = self.style().standardIcon(
+        #     QStyle.StandardPixmap.SP_DialogNewButton)
+
+        # icone_salvar = self.style().standardIcon(
+        #     QStyle.StandardPixmap.SP_DialogSaveButton)
+
+        # # 3. Cria a ação, vincula atalho e conecta ao método de salvar
+        # self.acao_salvar = QAction(icone_salvar, "Salvar", self)
+        # self.acao_salvar.setShortcut(QKeySequence.StandardKey.Save)  # Ctrl+S
+        # self.acao_salvar.setStatusTip("Salvar grafo atual")
+        # self.acao_salvar.triggered.connect(self._ao_salvar_grafo)
+
+        # 4. Adiciona a ação como botão na toolbar
+        toolbar_buttons.addAction(self.acao_novo)
+        toolbar_buttons.addAction(self.acao_salvar)
+        toolbar_buttons.addSeparator()
+
         toolbar = QToolBar("Ferramentas Principais", self)
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
@@ -239,10 +426,11 @@ class JanelaPrincipal(QMainWindow):
         # toolbar.addAction(self.acao_salvar)
         # toolbar.addSeparator()
         toolbar.addAction(self.acao_modo_aresta)
+        toolbar.addAction(self.acao_modo_vertice)
         # toolbar.addAction(self.acao_excluir)
         toolbar.addSeparator()
         # toolbar.addAction(self.acao_caminho_minimo)
-        toolbar.addAction(self.acao_componentes)
+        # toolbar.addAction(self.acao_componentes)
         toolbar.addAction(self.acao_pontes)
         toolbar.addAction(self.acao_limpar_destaques)
 
@@ -675,6 +863,21 @@ class JanelaPrincipal(QMainWindow):
         #     notificar_sequencia(Mensagem.NOVO_GRAFO, Mensagem.MODO_VERTICE)
         # self.statusBar().showMessage("Novo grafo criado.", 3000)
 
+    def _ao_salvar_grafo(self) -> None:
+        # Sua lógica de salvamento aqui
+        # print('função executada no botão salvar')
+        if self._arquivo_atual == "":
+            # print('executar salvar como')
+            self.salvar_json()
+        else:
+            # print('apenas salvar com mesmo nome')
+            self.modelo.salvar_json(self._arquivo_atual)
+
+    def _ao_criar_grafo(self) -> None:
+        # Criar novo grafo
+        print('função executada no grafo novo')
+        self.novo_grafo(self)
+
     def salvar_json(self) -> None:
         if self.modelo.grafo.number_of_nodes() == 0:
             QMessageBox.information(
@@ -697,12 +900,14 @@ class JanelaPrincipal(QMainWindow):
             self.modelo.salvar_json(caminho)
             self._arquivo_atual = caminho
             self._atualizar_titulo()
-            if self.cena.modo_aresta:
-                notificar_sequencia(Mensagem.SALVAR_GRAFO, Mensagem.MODO_ARESTA, params_temp={
-                                    "caminho": caminho})
-            else:
-                notificar_sequencia(Mensagem.SALVAR_GRAFO, Mensagem.MODO_VERTICE, params_temp={
-                                    "caminho": caminho})
+
+            # todo: arrumar a exibição das msg na status bar ao salvar
+            # if self.cena.modo_aresta:
+            #     notificar_sequencia(Mensagem.SALVAR_GRAFO, Mensagem.MODO_ARESTA, params_temp={
+            #                         "caminho": caminho})
+            # else:
+            #     notificar_sequencia(Mensagem.SALVAR_GRAFO, Mensagem.MODO_VERTICE, params_temp={
+            #                         "caminho": caminho})
 
         except Exception as exc:
             QMessageBox.critical(self, "Erro ao Salvar",
@@ -805,23 +1010,40 @@ class JanelaPrincipal(QMainWindow):
     # 5. ATUALIZAÇÃO DE STATUS E SINCRONIA DE MODO
     # =========================================================================
 
-    def _ao_alterar_modo(self, modo_aresta_ativo: bool) -> None:
-        self.acao_modo_aresta.blockSignals(True)
-        self.acao_modo_aresta.setChecked(modo_aresta_ativo)
-        self.acao_modo_aresta.blockSignals(False)
+    # def _ao_alterar_modo(self, modo_aresta_ativo: bool) -> None:
+    #     if modo_aresta_ativo:
+    #         self.cena.definir_modo("aresta")
+    #         definir_mensagem_principal(Mensagem.MODO_ARESTA)
+    #         self.acao_alternar_modo.setIcon(self.icones["modo_aresta"])
+    #         self.acao_alternar_modo.setText("Modo: Aresta")
+    #     else:
+    #         self.cena.definir_modo("vertice")
+    #         definir_mensagem_principal(Mensagem.MODO_VERTICE)
+    #         self.acao_alternar_modo.setIcon(self.icones["modo_vertice"])
+    #         self.acao_alternar_modo.setText("Modo: Vértice")
 
+    def _definir_modo_inicial(self) -> None:
+        definir_mensagem_principal(Mensagem.MODO_VERTICE)
+        self._ao_alterar_modo(self.cena.modo_aresta)
+
+    def _ao_alterar_modo(self, modo_aresta_ativo: bool) -> None:
+        """Sincroniza botões, menu e barra de status com o modo do canvas.
+
+        `setChecked` não emite `triggered`, então não há laço com o canvas;
+        o grupo exclusivo desmarca a outra ação sozinho.
+        A mensagem principal da barra de status já é definida pelo canvas.
+        """
         if modo_aresta_ativo:
+            self.acao_modo_aresta.setChecked(True)
             self.label_modo.setText(" MODO: ARESTA ")
             self.label_modo.setStyleSheet(self.css_modo_aresta)
         else:
+            self.acao_modo_vertice.setChecked(True)
             self.label_modo.setText(" MODO: VÉRTICE ")
             self.label_modo.setStyleSheet(self.css_modo_vertice)
-            # self.label_modo.setStyleSheet(
-            #     self.css_status_bar +
-            #     "background-color: #0066cc; color: white; font-weight: bold;"
-            # )
 
     # verificar se ainda é usada
+
     def _exibir_mensagem_status(self, texto: str) -> None:
         self.statusBar().showMessage(texto)
 
