@@ -80,7 +80,7 @@ from mensagens import conectar_status_bar, Mensagem, notificar, notificar_sequen
 LIMITE_VERTICES_MATRIZ = 60
 
 BASE_DIR = Path(__file__).resolve().parent
-PASTA_ICONES = BASE_DIR    # ajuste se os ícones ficam em outra pasta
+PASTA_ICONES = BASE_DIR / "assets"  # ajuste se os ícones ficam em outra pasta
 
 # SVG_ALTERNAR_MODO = "modo_vertice_aresta.svg"
 SVG_MODO_VERTICE = "icone_modo_vertice"
@@ -414,6 +414,7 @@ class JanelaPrincipal(QMainWindow):
 
         # 4. Adiciona a ação como botão na toolbar
         toolbar_buttons.addAction(self.acao_novo)
+        toolbar_buttons.addAction(self.acao_abrir)
         toolbar_buttons.addAction(self.acao_salvar)
         toolbar_buttons.addSeparator()
 
@@ -425,14 +426,14 @@ class JanelaPrincipal(QMainWindow):
         # toolbar.addAction(self.acao_abrir)
         # toolbar.addAction(self.acao_salvar)
         # toolbar.addSeparator()
-        toolbar.addAction(self.acao_modo_aresta)
         toolbar.addAction(self.acao_modo_vertice)
+        toolbar.addAction(self.acao_modo_aresta)
         # toolbar.addAction(self.acao_excluir)
+        toolbar.addAction(self.acao_limpar_destaques)
         toolbar.addSeparator()
         # toolbar.addAction(self.acao_caminho_minimo)
         # toolbar.addAction(self.acao_componentes)
         toolbar.addAction(self.acao_pontes)
-        toolbar.addAction(self.acao_limpar_destaques)
 
         # toolbar.addSeparator()
         # btn_layout = QToolButton(toolbar)
