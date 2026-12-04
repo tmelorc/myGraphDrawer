@@ -13,3 +13,4 @@ __pycache__/
 
 # Arquivos gerados pelo usuário durante testes
 *.png
+*.json

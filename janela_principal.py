@@ -32,8 +32,7 @@ import numpy as np
 from typing import List
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QByteArray
-# from PyQt6.QtGui import QAction, QColor, QKeySequence
+from PyQt6.QtCore import Qt, QByteArray, QSize
 from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup
 from PyQt6.QtSvg import QSvgRenderer
 
@@ -65,8 +64,6 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-# from modelo_grafo import ModeloGrafo
-# from gerador_grafos import GerenciadorGrafosPredefinidos
 
 from canvas_grafo import CanvasGrafo
 from modelo_grafo import ModeloGrafo, parsear_texto_matriz
@@ -80,17 +77,16 @@ from mensagens import conectar_status_bar, Mensagem, notificar, notificar_sequen
 LIMITE_VERTICES_MATRIZ = 60
 
 BASE_DIR = Path(__file__).resolve().parent
-PASTA_ICONES = BASE_DIR / "assets"  # ajuste se os ícones ficam em outra pasta
+PASTA_ICONES = BASE_DIR / "assets"
 
-# SVG_ALTERNAR_MODO = "modo_vertice_aresta.svg"
 SVG_MODO_VERTICE = "icone_modo_vertice"
 SVG_MODO_ARESTA = "icone_modo_aresta"
+SVG_MODO_POLIGONAL = "icone_modo_poligonal"
 SVG_LIMPAR_DESTAQUES = "icone_limpar_destaques"
 
 
 def carregar_icone_app(nome: str) -> QIcon:
-    """Procura o ícone ao lado deste arquivo (e em assets/), com ou sem extensão,
-    independentemente do diretório de onde o programa foi executado."""
+    """Procura o ícone ao lado deste arquivo (e em assets/), com ou sem extensão, independentemente do diretório de onde o programa foi executado."""
     for pasta in (PASTA_ICONES, BASE_DIR):
         for sufixo in ("", ".svg", ".png"):
             caminho = pasta / f"{nome}{sufixo}"
@@ -99,21 +95,6 @@ def carregar_icone_app(nome: str) -> QIcon:
     print(
         f"AVISO: ícone '{nome}' não encontrado em {PASTA_ICONES} nem em {BASE_DIR}")
     return QIcon()
-
-# if not caminho_svg.exists():
-#     print(f"AVISO: SVG não encontrado em {caminho_svg}")
-
-# self.icones["alternar_modo"] = QIcon(str(caminho_svg))
-
-
-# def icone_de_svg(svg_texto: str, tamanho: int = 24) -> QIcon:
-#     renderer = QSvgRenderer(QByteArray(svg_texto.encode("utf-8")))
-#     pixmap = QPixmap(tamanho, tamanho)
-#     pixmap.fill(Qt.GlobalColor.transparent)
-#     painter = QPainter(pixmap)
-#     renderer.render(painter)
-#     painter.end()
-#     return QIcon(pixmap)
 
 
 class JanelaPrincipal(QMainWindow):
@@ -135,13 +116,16 @@ class JanelaPrincipal(QMainWindow):
 
         self._arquivo_atual: str = ""
 
-        self.css_status_bar: str = "padding: 8px 8px; font-size: 14px;"
+        self.css_status_bar: str = "padding: 8px 10px; font-size: 14px; border-top: 1px solid #94a3b8; background-color: #f8fafc;"
 
         self.css_modo_vertice: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #ffffff; background-color: {self.cena._cor_vertice.name()};"
 
         self.css_modo_aresta: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #ffffff;  background-color: {self.cena._cor_aresta.name()};"
+
+        self.css_modo_poligonal: str = self.css_status_bar + \
+            f"font-weight: bold; border-radius: 5px; color: #ffffff;  background-color: {self.cena._cor_poligonal.name()};"
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         splitter.addWidget(self.cena)
@@ -171,21 +155,9 @@ class JanelaPrincipal(QMainWindow):
         self._definir_modo_inicial()
         self.atualizar_painel_analise()
 
-    # def _definir_modo_inicial(self) -> None:
-    #     self.cena.definir_modo("vertice")
-    #     definir_mensagem_principal(Mensagem.MODO_VERTICE)
-
-    #     # Sincroniza o estado visual da QAction na toolbar (caso seja checkable)
-    #     if hasattr(self, "acao_alternar_modo"):
-    #         self.acao_alternar_modo.blockSignals(True)
-    #         # False = Vértice, True = Aresta
-    #         self.acao_alternar_modo.setChecked(False)
-    #         self.acao_alternar_modo.setIcon(self.icones["modo_vertice"])
-    #         self.acao_alternar_modo.setText("Modo: Vértice")
-    #         self.acao_alternar_modo.blockSignals(False)
-    # =========================================================================
+    # ========================================================================
     # 1. ÍCONES, AÇÕES, MENUS E BARRA DE FERRAMENTAS
-    # =========================================================================
+    # ========================================================================
 
     def _criar_icones(self) -> None:
         """Carrega os ícones padrão do sistema mais usados na interface."""
@@ -205,6 +177,7 @@ class JanelaPrincipal(QMainWindow):
             # "alternar_modo": QIcon(SVG_ALTERNAR_MODO),
             "modo_vertice": carregar_icone_app(SVG_MODO_VERTICE),
             "modo_aresta": carregar_icone_app(SVG_MODO_ARESTA),
+            "modo_poligonal": carregar_icone_app(SVG_MODO_POLIGONAL),
             "desfazer": estilo.standardIcon(sp.SP_ArrowBack),
             "refazer": estilo.standardIcon(sp.SP_ArrowForward),
             "limpar": estilo.standardIcon(sp.SP_DialogResetButton),
@@ -255,22 +228,34 @@ class JanelaPrincipal(QMainWindow):
             self.icones["modo_vertice"], "Modo Vértice", self)
         self.acao_modo_aresta = QAction(
             self.icones["modo_aresta"], "Modo Aresta", self)
+        self.acao_modo_poligonal = QAction(
+            self.icones["modo_poligonal"], "Modo Poligonal", self)
+
         self.acao_modo_vertice.setShortcut("V")
         self.acao_modo_vertice.setCheckable(True)
         # o canvas começa em modo vértice
         self.acao_modo_vertice.setChecked(True)
         self.acao_modo_vertice.triggered.connect(
             lambda checked=False: self.cena.definir_modo_aresta(False))
+        self.acao_modo_vertice.triggered.connect(
+            lambda checked=False: self.cena.definir_modo_poligonal(False))
 
         self.acao_modo_aresta.setShortcut("E")
         self.acao_modo_aresta.setCheckable(True)
         self.acao_modo_aresta.triggered.connect(
             lambda checked=False: self.cena.definir_modo_aresta(True))
 
+        # pre cisa arrumar para deixar um true e dois false
+        self.acao_modo_poligonal.setShortcut("P")
+        self.acao_modo_poligonal.setCheckable(True)
+        self.acao_modo_poligonal.triggered.connect(
+            lambda checked=False: self.cena.definir_modo_poligonal(True))
+
         self.grupo_modos = QActionGroup(self)
         self.grupo_modos.setExclusive(True)
         self.grupo_modos.addAction(self.acao_modo_vertice)
         self.grupo_modos.addAction(self.acao_modo_aresta)
+        self.grupo_modos.addAction(self.acao_modo_poligonal)
 
         # Ações do Menu Algorítmo
         self.acao_componentes = QAction("Componentes Conexas", self)
@@ -367,8 +352,9 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addAction(self.acao_limpar_destaques)
         menu_editar.addAction(self.acao_excluir)
         menu_editar.addSeparator()
-        menu_editar.addAction(self.acao_modo_aresta)
         menu_editar.addAction(self.acao_modo_vertice)
+        menu_editar.addAction(self.acao_modo_aresta)
+        menu_editar.addAction(self.acao_modo_poligonal)
 
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
@@ -395,24 +381,11 @@ class JanelaPrincipal(QMainWindow):
         menu_ajuda.addAction(self.acao_sobre)
 
     def _criar_toolbar(self) -> None:
-        # 1. Cria a barra de ferramentas
         toolbar_buttons = self.addToolBar("Arquivo")
         toolbar_buttons.setMovable(False)  # Opcional: trava a barra no topo
+        # Aumenta o ícone (padrão costuma ser 24x24)
+        toolbar_buttons.setIconSize(QSize(32, 32))
 
-        # 2. Obtém ícones do tema do sistema
-        # icone_novo = self.style().standardIcon(
-        #     QStyle.StandardPixmap.SP_DialogNewButton)
-
-        # icone_salvar = self.style().standardIcon(
-        #     QStyle.StandardPixmap.SP_DialogSaveButton)
-
-        # # 3. Cria a ação, vincula atalho e conecta ao método de salvar
-        # self.acao_salvar = QAction(icone_salvar, "Salvar", self)
-        # self.acao_salvar.setShortcut(QKeySequence.StandardKey.Save)  # Ctrl+S
-        # self.acao_salvar.setStatusTip("Salvar grafo atual")
-        # self.acao_salvar.triggered.connect(self._ao_salvar_grafo)
-
-        # 4. Adiciona a ação como botão na toolbar
         toolbar_buttons.addAction(self.acao_novo)
         toolbar_buttons.addAction(self.acao_abrir)
         toolbar_buttons.addAction(self.acao_salvar)
@@ -422,12 +395,9 @@ class JanelaPrincipal(QMainWindow):
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
 
-        # toolbar.addAction(self.acao_novo)
-        # toolbar.addAction(self.acao_abrir)
-        # toolbar.addAction(self.acao_salvar)
-        # toolbar.addSeparator()
         toolbar.addAction(self.acao_modo_vertice)
         toolbar.addAction(self.acao_modo_aresta)
+        toolbar.addAction(self.acao_modo_poligonal)
         # toolbar.addAction(self.acao_excluir)
         toolbar.addAction(self.acao_limpar_destaques)
         toolbar.addSeparator()
@@ -435,33 +405,24 @@ class JanelaPrincipal(QMainWindow):
         # toolbar.addAction(self.acao_componentes)
         toolbar.addAction(self.acao_pontes)
 
-        # toolbar.addSeparator()
-        # btn_layout = QToolButton(toolbar)
-        # btn_layout.setText("Layout")
-        # btn_layout.setToolTip(
-        #     "Reorganizar os vértices com um layout automático")
-        # btn_layout.setMenu(self.menu_layout)
-        # btn_layout.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        # toolbar.addWidget(btn_layout)
-
     def _criar_statusbar(self) -> None:
+
         self.label_modo = QLabel(" MODO: VÉRTICE ")
         self.label_modo.setStyleSheet(self.css_modo_vertice)
         self.statusBar().addPermanentWidget(self.label_modo)
+        self.statusBar().setFixedHeight(36)
 
-        # self.label_author = QLabel(f"by {info_app.AUTOR}")
-        # self.statusBar().addPermanentWidget(self.label_author)
-        # barra_status = self.statusBar()
-        # barra_status
-        self.statusBar().setStyleSheet(self.css_status_bar
-                                       # """
-                                       #     QStatusBar {
-                                       #         font-size: 14px;
-                                       #         padding: 8px 8px;
-                                       #         color: #000000;
-                                       #     }
-                                       # """
-                                       )
+        self.statusBar().setStyleSheet("""
+            QStatusBar {
+                padding: 8px 10px; 
+                font-size: 14px; 
+                border-top: 1px solid #94a3b8; 
+                background-color: #f8fafc;
+            }
+            QStatusBar::item {
+                border: none;
+            }
+            """)
 
     # =========================================================================
     # 2. PAINEL LATERAL DE ANÁLISE E MATRIZES
@@ -1038,6 +999,10 @@ class JanelaPrincipal(QMainWindow):
             self.acao_modo_aresta.setChecked(True)
             self.label_modo.setText(" MODO: ARESTA ")
             self.label_modo.setStyleSheet(self.css_modo_aresta)
+        # elif modo_poligonal_ativo:
+        #     self.acao_modo_poligonal.setChecked(True)
+        #     self.label_modo.setText(" MODO: POLIGONAL ")
+        #     self.label_modo.setStyleSheet(self.css_modo_aresta)
         else:
             self.acao_modo_vertice.setChecked(True)
             self.label_modo.setText(" MODO: VÉRTICE ")

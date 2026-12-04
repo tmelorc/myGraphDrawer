@@ -1,3 +1,4 @@
+# todo: criar o modo poligonal
 # todo: ao arrastar um vértice, não quero limpar o destaque de algoritmos, mas sim manter o destaque de vizinhança (ou seja, não chamar self.limpar_destaques_algoritmos() no mousePressEvent)
 # todo: se aresta está selecionada, ao destacar como adjacente em um vértice, colorir a aresta selecionada como as demais adjacentes, voltando à cor de seleção após tirar o mouse do vértice.
 # todo: manter o destaque do subgrafo K_{3,3} ou k_5 quando deletar algo.
@@ -13,10 +14,6 @@ from PyQt6.QtWidgets import QWidget
 from modelo_grafo import ModeloGrafo
 from layouts import normalizar_layout, LAYOUTS
 from mensagens import Mensagem, notificar, notificar_sequencia, definir_mensagem_principal
-
-
-# notificar(Mensagem.VERTICE_CRIADO, vid=vid, x=x, y=y)
-# notificar(Mensagem.GRAFO_PLANAR)
 
 
 class CanvasGrafo(QWidget):
@@ -79,6 +76,12 @@ class CanvasGrafo(QWidget):
         self._cor_aresta_hover = QColor("#fb923c")
         self._cor_aresta_vizinho = QColor("#9333ea")
         self._cor_aresta_selecionado = QColor("#9a3412")
+
+        # Poligonal - Laranja Escuro ou algo assim
+        self._cor_poligonal = QColor("#ea580c")
+        # self._cor_aresta_hover = QColor("#fb923c")
+        # self._cor_aresta_vizinho = QColor("#9333ea")
+        # self._cor_aresta_selecionado = QColor("#9a3412")
 
         # Outros
         self._cor_off = QColor("#e2e8f0")

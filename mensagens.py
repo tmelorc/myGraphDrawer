@@ -16,6 +16,9 @@ class Mensagem(Enum):
     MODO_ARESTA = (
         "Clique no vértice inicial e depois em um vértice ou no vazio para criar o vértice final da aresta", 0)
 
+    MODO_POLIGONAL = (
+        "Clique em sequência nos vértices ou no vazio para criar a poligonal. Aperte Enter para finalizar", 0)
+
     GRAFO_PLANAR = (
         "O grafo atual é planar (nenhum subgrafo de Kuratowski)", MED_TIME)
 
@@ -39,7 +42,8 @@ class Mensagem(Enum):
     # MODO_ARESTA_ATIVO = (
     #     "Modo aresta: clique no vértice de origem e depois no destino.", 0)
 
-    VERTICE_CRIADO = ("Vértice {vid} criado em ({x:.0f}, {y:.0f})", MED_TIME)
+    VERTICE_CRIADO = ("Vértice {vid} criado", MED_TIME)
+    #  em ({x:.0f}, {y:.0f})
 
     ARESTA_CRIADA = ("Aresta ({u}, {v}) adicionada ao grafo", MED_TIME)
 
