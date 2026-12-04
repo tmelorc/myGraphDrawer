@@ -1,4 +1,4 @@
-# todo: implementar a funcao modo vertice para alternar com modo aresta
+# todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
 # bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg msg principal reaparecer
 
 """
@@ -849,7 +849,7 @@ class JanelaPrincipal(QMainWindow):
         caminho, _ = QFileDialog.getSaveFileName(
             self,
             "Salvar Grafo em JSON",
-            self._arquivo_atual or "grafo.json",
+            str(BASE_DIR / (self._arquivo_atual or "grafo.json")),
             "Arquivos JSON (*.json)",
         )
         if not caminho:
@@ -879,7 +879,7 @@ class JanelaPrincipal(QMainWindow):
         caminho, _ = QFileDialog.getOpenFileName(
             self,
             "Abrir Grafo JSON",
-            "",
+            str(BASE_DIR),
             "Arquivos JSON (*.json)",
         )
         if not caminho:
@@ -914,7 +914,7 @@ class JanelaPrincipal(QMainWindow):
         caminho, _ = QFileDialog.getSaveFileName(
             self,
             "Salvar Matriz de Adjacência",
-            "matriz_adjacencia.csv",
+            str(BASE_DIR / "matriz_adjacencia.csv"),
             "Arquivos CSV (*.csv);;Arquivos de texto (*.txt)",
         )
         if not caminho:
@@ -947,7 +947,7 @@ class JanelaPrincipal(QMainWindow):
         caminho, _ = QFileDialog.getSaveFileName(
             self,
             "Exportar Imagem PNG",
-            "grafo.png",
+            str(BASE_DIR / "grafo.png"),
             "Imagens PNG (*.png)",
         )
         if not caminho:
