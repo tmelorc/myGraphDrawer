@@ -23,7 +23,7 @@ class CanvasGrafo(QWidget):
     """
 
     grafo_alterado = pyqtSignal()
-    modo_alterado = pyqtSignal(bool)
+    modo_alterado = pyqtSignal(str)
     mensagem_status = pyqtSignal(str, int)
     vertice_hover_alterado = pyqtSignal(object)  # int (ID do vértice) ou None
 
@@ -39,7 +39,9 @@ class CanvasGrafo(QWidget):
 
         # Estado de interação
         self._modo = "vertice"
-        self.modo_aresta: bool = False   # única fonte de verdade do modo
+        self.modo_vertice: bool = True
+        self.modo_aresta: bool = False
+        self.modo_poligonal: bool = False
         # self.modo_vertice: bool = not self.modo_aresta
         self._vertice_hover: Optional[int] = None
         self._aresta_hover: Optional[Tuple[int, int]] = None
@@ -48,6 +50,10 @@ class CanvasGrafo(QWidget):
         self._vertices_selecionados: Set[int] = set()
         self._arestas_selecionadas: Set[Tuple[int, int]] = set()
         self._origem_aresta: Optional[int] = None
+
+        # Estado do modo poligonal
+        self._ultimo_vertice_poligonal: Optional[int] = None
+        self._pos_mouse_poligonal: Optional[Tuple[float, float]] = None
 
         # Estado de seleção em algoritmo
         self._arestas_selecionadas_alg: Set[Tuple[int, int]] = set()
@@ -78,10 +84,14 @@ class CanvasGrafo(QWidget):
         self._cor_aresta_selecionado = QColor("#9a3412")
 
         # Poligonal - Laranja Escuro ou algo assim
-        self._cor_poligonal = QColor("#ea580c")
+        self._cor_poligonal = QColor("#2FB21B")
         # self._cor_aresta_hover = QColor("#fb923c")
         # self._cor_aresta_vizinho = QColor("#9333ea")
         # self._cor_aresta_selecionado = QColor("#9a3412")
+
+        self._pen_preview_poligonal = QPen(
+            self._cor_poligonal, 2.2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap
+        )
 
         # Outros
         self._cor_off = QColor("#e2e8f0")
@@ -134,41 +144,36 @@ class CanvasGrafo(QWidget):
     # 1. CONTROLE DE MODOS E SELEÇÃO
     # =================================================================
 
-    # def definir_modo(self, modo: str) -> None:
-    #     """Define o modo de interação do canvas ('vertice' ou 'aresta')."""
-    #     if modo not in ("vertice", "aresta"):
-    #         raise ValueError(f"Modo inválido: {modo}")
+    def definir_modo(self, modo: str) -> None:
+        """Define o modo de interação do canvas ('vertice' ou 'aresta' ou 'poligonal')."""
+        if modo not in ("vertice", "aresta", "poligonal"):
+            raise ValueError(f"Modo inválido: {modo}")
 
-    #     self._modo = modo
-    #     self._vertice_origem_aresta = None  # Cancela aresta pela metade se trocar de modo
-    #     self.update()
-
-    def definir_modo_aresta(self, ativo: bool) -> None:
-        if self.modo_aresta == ativo:
+        if self._modo == modo:
             return
-        self.modo_aresta = ativo
-        self._origem_aresta = None
-        self._limpar_selecao()
-        self.modo_alterado.emit(self.modo_aresta)
 
-        if self.modo_aresta:
+        self._modo = modo
+        self.modo_vertice = (modo == "vertice")
+        self.modo_aresta = (modo == "aresta")
+        self.modo_poligonal = (modo == "poligonal")
+
+        self._origem_aresta = None
+        self._ultimo_vertice_poligonal = None
+        self._pos_mouse_poligonal = None
+        self._limpar_selecao()
+
+        if modo == "aresta":
             self.setCursor(Qt.CursorShape.CrossCursor)
             definir_mensagem_principal(Mensagem.MODO_ARESTA)
-            # parent.acao_modo_vertice.setCheckable(False)
-            # self.mensagem_status.emit(
-            #     "Modo Aresta (E) ATIVO: Clique no vértice de origem e depois no vértice de destino.", 0
-            # )
+        elif modo == "poligonal":
+            self.setCursor(Qt.CursorShape.CrossCursor)
+            definir_mensagem_principal(Mensagem.MODO_POLIGONAL)
         else:
             self.unsetCursor()
             definir_mensagem_principal(Mensagem.MODO_VERTICE)
-            # notificar(Mensagem.MODO_VERTICE)
-            # self.mensagem_status.emit(
-            #     "Clique para criar vértices | Arraste para mover vértices/arestas | Tecla Del para remover. Tecla E para modo Aresta.", 0
-            # )
-        self.update()
 
-    # def alternar_modo_aresta(self) -> None:
-    #     self.definir_modo_aresta(not self.modo_aresta)
+        self.modo_alterado.emit(self._modo)
+        self.update()
 
     def _limpar_selecao(self) -> None:
         self._vertices_selecionados.clear()
@@ -218,7 +223,7 @@ class CanvasGrafo(QWidget):
             self.grafo_alterado.emit()
             self.update()
             notificar_sequencia(
-                Mensagem.ARESTA_CRIADA, Mensagem.MODO_ARESTA, params_temp={"u": u, "v": v})
+                Mensagem.ARESTA_CRIADA, self._mensagem_do_modo(), params_temp={"u": u, "v": v})
         # todo: se aresta já existe, arrumar status bar para msg temp.
         return criada
 
@@ -529,6 +534,18 @@ class CanvasGrafo(QWidget):
 
             painter.drawLine(int(ax), int(ay), int(bx), int(by))
 
+        # bug aqui
+        # if (
+        #     self.modo_poligonal
+        #     and self._ultimo_vertice_poligonal is not None
+        #     and self._ultimo_vertice_poligonal in self.modelo.posicoes
+        #     and self._pos_mouse_poligonal is not None
+        # ):
+        #     ox, oy = self.modelo.posicoes[self._ultimo_vertice_poligonal]
+        #     mx, my = self._pos_mouse_poligonal
+        #     painter.setPen(self._pen_preview_poligonal)
+        #     painter.drawLine(int(ox), int(oy), int(mx), int(my))
+
         # 2. Vértices
         painter.setFont(self._fonte_vertice)
         r = self.RAIO_VERTICE
@@ -541,6 +558,9 @@ class CanvasGrafo(QWidget):
 
             if self._origem_aresta == vid:
                 painter.setBrush(self._cor_origem_aresta)
+                painter.setPen(self._pen_borda_sel)
+            elif self._ultimo_vertice_poligonal == vid:
+                painter.setBrush(self._cor_poligonal)
                 painter.setPen(self._pen_borda_sel)
             elif vid in self._vertices_selecionados:
                 painter.setBrush(self._cor_selecionado)
@@ -604,6 +624,47 @@ class CanvasGrafo(QWidget):
                         self.mensagem_status.emit(
                             f"Aresta {{{self._origem_aresta}, {destino}}} já existe.", 0)
                     self._origem_aresta = None
+            self.update()
+            return
+
+        if self.modo_poligonal:
+            if self._ultimo_vertice_poligonal is None:
+                # Inicia uma nova poligonal (seleciona vértice existente ou cria novo)
+                vid = vertice_clicado if vertice_clicado is not None else self.criar_vertice(
+                    x, y)
+                self._ultimo_vertice_poligonal = vid
+                self._pos_mouse_poligonal = (x, y)
+                self.mensagem_status.emit(
+                    f"Poligonal iniciada no vértice {vid}. Clique no próximo ponto ou pressione Enter para finalizar.", 0
+                )
+            else:
+                # as duas linhas abaixo podem ser estranhas
+                self._pos_mouse_poligonal = (x, y)
+                self.update()
+                if vertice_clicado == self._ultimo_vertice_poligonal:
+                    # Clicar no mesmo vértice atual encerra a poligonal sem criar laço
+                    self._ultimo_vertice_poligonal = None
+                    self._pos_mouse_poligonal = None
+                    self.mensagem_status.emit(
+                        "Poligonal finalizada. Clique para iniciar outra.", 0
+                    )
+                else:
+                    destino = vertice_clicado if vertice_clicado is not None else self.criar_vertice(
+                        x, y)
+                    criada = self.criar_aresta(
+                        self._ultimo_vertice_poligonal, destino)
+                    origem_ant = self._ultimo_vertice_poligonal
+                    self._ultimo_vertice_poligonal = destino
+                    self._pos_mouse_poligonal = (x, y)
+
+                    if criada:
+                        self.mensagem_status.emit(
+                            f"Aresta {{{origem_ant}, {destino}}} adicionada. Vértice atual: {destino} (Enter finaliza).", 0
+                        )
+                    else:
+                        self.mensagem_status.emit(
+                            f"Aresta {{{origem_ant}, {destino}}} já existe. Vértice atual: {destino} (Enter finaliza).", 0
+                        )
             self.update()
             return
 
@@ -748,25 +809,41 @@ class CanvasGrafo(QWidget):
         super().leaveEvent(event)
 
     def _mensagem_do_modo(self) -> Mensagem:
-        return Mensagem.MODO_ARESTA if self.modo_aresta else Mensagem.MODO_VERTICE
+        mapa = {
+            "vertice": Mensagem.MODO_VERTICE,
+            "aresta": Mensagem.MODO_ARESTA,
+            "poligonal": Mensagem.MODO_POLIGONAL,
+        }
+        return mapa[self._modo]
 
     def _mostrar_mensagem_do_modo(self) -> None:
         """Reexibe na barra de status a mensagem padrão do modo atual."""
-        definir_mensagem_principal(
-            Mensagem.MODO_ARESTA if self.modo_aresta else Mensagem.MODO_VERTICE)
+        definir_mensagem_principal(self._mensagem_do_modo())
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.modo_poligonal and self._ultimo_vertice_poligonal is not None:
+                self._ultimo_vertice_poligonal = None
+                self._pos_mouse_poligonal = None
+                self.mensagem_status.emit(
+                    "Poligonal finalizada. Clique para iniciar outra poligonal.", 0
+                )
+                self.update()
+                return
+
         if event.key() == Qt.Key.Key_Escape:
             if self._origem_aresta is not None:
                 self._origem_aresta = None
-                # self.mensagem_status.emit("", 0)
-            elif self.modo_aresta:
-                self.definir_modo_aresta(False)
-                # self.mensagem_status.emit("", 0)
+                self._mostrar_mensagem_do_modo()
+            elif self._ultimo_vertice_poligonal is not None:
+                self._ultimo_vertice_poligonal = None
+                self._pos_mouse_poligonal = None
+                self._mostrar_mensagem_do_modo()
+            elif self._modo != "vertice":
+                self.definir_modo("vertice")
             else:
                 self._limpar_selecao()
                 self.limpar_destaques_algoritmos()
-                # self.mensagem_status.emit("", 0)
             self.update()
         else:
             super().keyPressEvent(event)
@@ -862,6 +939,6 @@ class CanvasGrafo(QWidget):
             vertice.x = x
             vertice.y = y
 
-    @property
-    def modo_vertice(self) -> bool:
-        return not self.modo_aresta
+    # @property
+    # def modo_vertice(self) -> bool:
+    #     return not self.modo_aresta

@@ -1,32 +1,6 @@
 # todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
 # bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg msg principal reaparecer
 
-"""
-SP_ArrowBack 	SP_DirIcon 	SP_MediaSkipBackward
-SP_ArrowDown 	SP_DirLinkIcon 	SP_MediaSkipForward
-SP_ArrowForward 	SP_DirOpenIcon 	SP_MediaStop
-SP_ArrowLeft 	SP_DockWidgetCloseButton 	SP_MediaVolume
-SP_ArrowRight 	SP_DriveCDIcon 	SP_MediaVolumeMuted
-SP_ArrowUp 	SP_DriveDVDIcon 	SP_MessageBoxCritical
-SP_BrowserReload 	SP_DriveFDIcon 	SP_MessageBoxInformation
-SP_BrowserStop 	SP_DriveHDIcon 	SP_MessageBoxQuestion
-SP_CommandLink 	SP_DriveNetIcon 	SP_MessageBoxWarning
-SP_ComputerIcon 	SP_FileDialogBack 	SP_TitleBarCloseButton
-SP_CustomBase 	SP_FileDialogContentsView 	SP_TitleBarContextHelpButton
-SP_DesktopIcon 	SP_FileDialogDetailedView 	SP_TitleBarMaxButton
-SP_DialogApplyButton 	SP_FileDialogEnd 	SP_TitleBarMenuButton
-SP_DialogCancelButton 	SP_FileDialogInfoView 	SP_TitleBarMinButton
-SP_DialogCloseButton 	SP_FileDialogListView 	SP_TitleBarNormalButton
-SP_DialogDiscardButton 	SP_FileDialogNewFolder 	SP_TitleBarShadeButton
-SP_DialogHelpButton 	SP_FileDialogStart 	SP_TitleBarUnshadeButton
-SP_DialogNoButton 	SP_FileDialogToParent 	SP_ToolBarHorizontalExtensionButton
-SP_DialogOkButton 	SP_FileIcon 	SP_ToolBarVerticalExtensionButton
-SP_DialogResetButton 	SP_FileLinkIcon 	SP_TrashIcon
-SP_DialogSaveButton 	SP_MediaPause 	SP_VistaShield
-SP_DialogYesButton 	SP_MediaPlay 	
-SP_DirClosedIcon 	SP_MediaSeekBackward 	
-SP_DirHomeIcon 	SP_MediaSeekForward
-"""
 
 import numpy as np
 from typing import List
@@ -109,7 +83,6 @@ class JanelaPrincipal(QMainWindow):
 
         conectar_status_bar(self.statusBar())
         definir_mensagem_principal(Mensagem.MODO_VERTICE)
-        # notificar(self.mensagem_padrao)
 
         self.modelo = ModeloGrafo()
         self.cena = CanvasGrafo(self.modelo, self)
@@ -233,23 +206,19 @@ class JanelaPrincipal(QMainWindow):
 
         self.acao_modo_vertice.setShortcut("V")
         self.acao_modo_vertice.setCheckable(True)
-        # o canvas começa em modo vértice
         self.acao_modo_vertice.setChecked(True)
         self.acao_modo_vertice.triggered.connect(
-            lambda checked=False: self.cena.definir_modo_aresta(False))
-        self.acao_modo_vertice.triggered.connect(
-            lambda checked=False: self.cena.definir_modo_poligonal(False))
+            lambda checked=False: self.cena.definir_modo("vertice"))
 
         self.acao_modo_aresta.setShortcut("E")
         self.acao_modo_aresta.setCheckable(True)
         self.acao_modo_aresta.triggered.connect(
-            lambda checked=False: self.cena.definir_modo_aresta(True))
+            lambda checked=False: self.cena.definir_modo("aresta"))
 
-        # pre cisa arrumar para deixar um true e dois false
         self.acao_modo_poligonal.setShortcut("P")
         self.acao_modo_poligonal.setCheckable(True)
         self.acao_modo_poligonal.triggered.connect(
-            lambda checked=False: self.cena.definir_modo_poligonal(True))
+            lambda checked=False: self.cena.definir_modo("poligonal"))
 
         self.grupo_modos = QActionGroup(self)
         self.grupo_modos.setExclusive(True)
@@ -891,16 +860,12 @@ class JanelaPrincipal(QMainWindow):
             self._arquivo_atual = caminho
             self._atualizar_titulo()
 
-            if self.cena.modo_aresta:
-                notificar_sequencia(Mensagem.ABRIR_GRAFO, Mensagem.MODO_ARESTA, params_temp={
-                                    "caminho": caminho})
-            else:
-                notificar_sequencia(Mensagem.ABRIR_GRAFO, Mensagem.MODO_VERTICE, params_temp={
-                                    "caminho": caminho})
+            notificar_sequencia(
+                Mensagem.ABRIR_GRAFO,
+                self.cena._mensagem_do_modo(),
+                params_temp={"caminho": caminho},
+            )
 
-            # notificar(Mensagem.ABRIR_GRAFO, caminho=caminho)
-            # self.statusBar().showMessage(
-            #     f"Grafo carregado de: {caminho}", 4000)
         except Exception as exc:
             QMessageBox.critical(self, "Erro ao Abrir",
                                  f"Arquivo JSON inválido ou corrompido:\n{exc}")
@@ -925,15 +890,12 @@ class JanelaPrincipal(QMainWindow):
 
         try:
             self.modelo.salvar_matriz_adjacencia_csv(caminho)
-            if self.cena.modo_aresta:
-                notificar_sequencia(Mensagem.SALVAR_MAT_ADJ, Mensagem.MODO_ARESTA, params_temp={
-                                    "caminho": caminho})
-            else:
-                notificar_sequencia(Mensagem.SALVAR_MAT_ADJ, Mensagem.MODO_VERTICE, params_temp={
-                                    "caminho": caminho})
+            notificar_sequencia(
+                Mensagem.ABRIR_GRAFO,
+                self.cena._mensagem_do_modo(),
+                params_temp={"caminho": caminho},
+            )
 
-            # self.statusBar().showMessage(
-            #     f"Matriz de adjacência salva em: {caminho}", 4000)
         except OSError as exc:
             QMessageBox.critical(self, "Erro ao Salvar",
                                  f"Não foi possível salvar o arquivo:\n{exc}")
@@ -958,12 +920,12 @@ class JanelaPrincipal(QMainWindow):
 
         pixmap = self.cena.grab()
         if pixmap.save(caminho, "PNG"):
-            if self.cena.modo_aresta:
-                notificar_sequencia(Mensagem.SALVAR_PNG, Mensagem.MODO_ARESTA, params_temp={
-                    "caminho": caminho})
-            else:
-                notificar_sequencia(Mensagem.SALVAR_PNG, Mensagem.MODO_VERTICE, params_temp={
-                    "caminho": caminho})
+            notificar_sequencia(
+                Mensagem.ABRIR_GRAFO,
+                self.cena._mensagem_do_modo(),
+                params_temp={"caminho": caminho},
+            )
+
         else:
             QMessageBox.critical(
                 self, "Erro", "Falha ao exportar a imagem PNG.")
@@ -986,27 +948,29 @@ class JanelaPrincipal(QMainWindow):
 
     def _definir_modo_inicial(self) -> None:
         definir_mensagem_principal(Mensagem.MODO_VERTICE)
-        self._ao_alterar_modo(self.cena.modo_aresta)
+        self._ao_alterar_modo(self.cena._modo)
 
-    def _ao_alterar_modo(self, modo_aresta_ativo: bool) -> None:
+    def _ao_alterar_modo(self, modo: str) -> None:
         """Sincroniza botões, menu e barra de status com o modo do canvas.
 
         `setChecked` não emite `triggered`, então não há laço com o canvas;
         o grupo exclusivo desmarca a outra ação sozinho.
         A mensagem principal da barra de status já é definida pelo canvas.
         """
-        if modo_aresta_ativo:
+        if modo == "aresta":
             self.acao_modo_aresta.setChecked(True)
             self.label_modo.setText(" MODO: ARESTA ")
             self.label_modo.setStyleSheet(self.css_modo_aresta)
-        # elif modo_poligonal_ativo:
-        #     self.acao_modo_poligonal.setChecked(True)
-        #     self.label_modo.setText(" MODO: POLIGONAL ")
-        #     self.label_modo.setStyleSheet(self.css_modo_aresta)
-        else:
+        elif modo == "poligonal":
+            self.acao_modo_poligonal.setChecked(True)
+            self.label_modo.setText(" MODO: POLIGONAL ")
+            self.label_modo.setStyleSheet(self.css_modo_poligonal)
+        elif modo == "vertice":
             self.acao_modo_vertice.setChecked(True)
             self.label_modo.setText(" MODO: VÉRTICE ")
             self.label_modo.setStyleSheet(self.css_modo_vertice)
+
+        return
 
     # verificar se ainda é usada
 

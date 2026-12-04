@@ -70,6 +70,7 @@ ATALHOS_MOUSE: List[Tuple[str, str]] = [
 
 ATALHOS_TECLADO: List[Tuple[str, str]] = [
     ("E", "Ativa o modo aresta."),
+    ("P", "Ativa o modo poligonal."),
     ("V", "Ativa o modo vértice."),
     ("Esc", "Cancela a ação atual: origem da aresta, modo aresta ou "
             "seleção e destaques (nessa ordem)."),
@@ -77,6 +78,7 @@ ATALHOS_TECLADO: List[Tuple[str, str]] = [
     ("Ctrl+A", "Seleciona tudo."),
     ("Ctrl+R", "Gera um grafo aleatório."),
     ("Ctrl+N / Ctrl+O / Ctrl+S", "Novo grafo / Abrir JSON / Salvar JSON."),
+    ("Ctrl+Shift+S", "Salvar JSON como..."),
 ]
 
 # =============================================================================
@@ -89,4 +91,5 @@ DEPENDENCIAS: List[Tuple[str, str, str]] = [
     ("NetworkX", "networkx", "Estruturas de grafos, algoritmos e layouts."),
     ("NumPy", "numpy", "Matrizes de adjacência, incidência e laplaciana."),
     ("SciPy", "scipy", "Cálculo de layouts (Kamada-Kawai)."),
+    ("Sys", "sys", "Ferramenta de Sistema."),
 ]

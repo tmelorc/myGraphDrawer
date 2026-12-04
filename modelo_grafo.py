@@ -32,7 +32,7 @@ def registrar_metrica(nome_exibicao: str):
 class ModeloGrafo:
     """
     Gerencia a representação matemática do grafo simples não-direcionado (NetworkX),
-    controle de IDs incrementais (Opção B), matrizes e persistência em JSON.
+    controle de IDs incrementais, matrizes e persistência em JSON.
     """
 
     def __init__(self) -> None:
