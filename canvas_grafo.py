@@ -42,6 +42,8 @@ class CanvasGrafo(QWidget):
         self.modo_vertice: bool = True
         self.modo_aresta: bool = False
         self.modo_poligonal: bool = False
+        self.modo_simplificar: bool = False
+        self.modo_dividir: bool = False
         # self.modo_vertice: bool = not self.modo_aresta
         self._vertice_hover: Optional[int] = None
         self._aresta_hover: Optional[Tuple[int, int]] = None
@@ -88,6 +90,12 @@ class CanvasGrafo(QWidget):
         # self._cor_aresta_hover = QColor("#fb923c")
         # self._cor_aresta_vizinho = QColor("#9333ea")
         # self._cor_aresta_selecionado = QColor("#9a3412")
+
+        # Simplificar
+        self._cor_simplificar = QColor("#E284CD")
+
+        # Dividir
+        self._cor_dividir = QColor("#ECEC1A")
 
         self._pen_preview_poligonal = QPen(
             self._cor_poligonal, 2.2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap
@@ -145,8 +153,8 @@ class CanvasGrafo(QWidget):
     # =================================================================
 
     def definir_modo(self, modo: str) -> None:
-        """Define o modo de interação do canvas ('vertice' ou 'aresta' ou 'poligonal')."""
-        if modo not in ("vertice", "aresta", "poligonal"):
+        """Define o modo de interação do canvas ('vertice' ou 'aresta' ou 'poligonal' ou 'simplificar' ou 'dividir')."""
+        if modo not in ("vertice", "aresta", "poligonal", "simplificar", "dividir"):
             raise ValueError(f"Modo inválido: {modo}")
 
         if self._modo == modo:
@@ -156,6 +164,8 @@ class CanvasGrafo(QWidget):
         self.modo_vertice = (modo == "vertice")
         self.modo_aresta = (modo == "aresta")
         self.modo_poligonal = (modo == "poligonal")
+        self.modo_simplificar = (modo == "simplificar")
+        self.modo_dividir = (modo == "dividir")
 
         self._origem_aresta = None
         self._ultimo_vertice_poligonal = None
@@ -168,6 +178,12 @@ class CanvasGrafo(QWidget):
         elif modo == "poligonal":
             self.setCursor(Qt.CursorShape.CrossCursor)
             definir_mensagem_principal(Mensagem.MODO_POLIGONAL)
+        elif modo == "simplificar":
+            # self.setCursor(Qt.CursorShape.CrossCursor)
+            definir_mensagem_principal(Mensagem.MODO_SIMPLIFICAR)
+        elif modo == "dividir":
+            # self.setCursor(Qt.CursorShape.CrossCursor)
+            definir_mensagem_principal(Mensagem.MODO_DIVIDIR)
         else:
             self.unsetCursor()
             definir_mensagem_principal(Mensagem.MODO_VERTICE)
@@ -534,7 +550,7 @@ class CanvasGrafo(QWidget):
 
             painter.drawLine(int(ax), int(ay), int(bx), int(by))
 
-        # bug aqui
+        # bug aqui: linha tracejada guia
         # if (
         #     self.modo_poligonal
         #     and self._ultimo_vertice_poligonal is not None
@@ -665,6 +681,29 @@ class CanvasGrafo(QWidget):
                         self.mensagem_status.emit(
                             f"Aresta {{{origem_ant}, {destino}}} já existe. Vértice atual: {destino} (Enter finaliza).", 0
                         )
+            self.update()
+            return
+
+        if self.modo_simplificar:
+            if vertice_clicado is not None:
+                vid = vertice_clicado
+                grau = self.modelo.grafo.degree(vid)
+
+                if grau != 2:
+                    return
+
+                u, v = sorted(self.modelo.grafo.neighbors(vid))
+
+                if not self.modelo.grafo.has_edge(u, v):
+                    self.modelo.simplificar_vertice(vid)
+                    self.grafo_alterado.emit()
+
+                    self.mensagem_status.emit(
+                        f"Vértice {vid} simplificado. Aresta {{{u}, {v}}} adicionada.", 5000)
+                else:
+                    self.mensagem_status.emit(
+                        f"Simplificação não permitida pois aresta {{{u}, {v}}} já existe", 5000)
+
             self.update()
             return
 

@@ -1,6 +1,6 @@
 # todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
 # bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg msg principal reaparecer
-
+# todo: criar no menu algo uma ação para simplificar o grafo todo. talvez animar a simplificação.
 
 import numpy as np
 from typing import List
@@ -56,6 +56,8 @@ PASTA_ICONES = BASE_DIR / "assets"
 SVG_MODO_VERTICE = "icone_modo_vertice"
 SVG_MODO_ARESTA = "icone_modo_aresta"
 SVG_MODO_POLIGONAL = "icone_modo_poligonal"
+SVG_MODO_DIVIDIR = "icone_modo_dividir"
+SVG_MODO_SIMPLIFICAR = "icone_modo_simplificar"
 SVG_LIMPAR_DESTAQUES = "icone_limpar_destaques"
 
 
@@ -99,6 +101,12 @@ class JanelaPrincipal(QMainWindow):
 
         self.css_modo_poligonal: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #ffffff;  background-color: {self.cena._cor_poligonal.name()};"
+
+        self.css_modo_simplificar: str = self.css_status_bar + \
+            f"font-weight: bold; border-radius: 5px; color: #000000;  background-color: {self.cena._cor_simplificar.name()};"
+
+        self.css_modo_dividir: str = self.css_status_bar + \
+            f"font-weight: bold; border-radius: 5px; color: #000000;  background-color: {self.cena._cor_dividir.name()};"
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         splitter.addWidget(self.cena)
@@ -151,6 +159,8 @@ class JanelaPrincipal(QMainWindow):
             "modo_vertice": carregar_icone_app(SVG_MODO_VERTICE),
             "modo_aresta": carregar_icone_app(SVG_MODO_ARESTA),
             "modo_poligonal": carregar_icone_app(SVG_MODO_POLIGONAL),
+            "modo_simplificar": carregar_icone_app(SVG_MODO_SIMPLIFICAR),
+            "modo_dividir": carregar_icone_app(SVG_MODO_DIVIDIR),
             "desfazer": estilo.standardIcon(sp.SP_ArrowBack),
             "refazer": estilo.standardIcon(sp.SP_ArrowForward),
             "limpar": estilo.standardIcon(sp.SP_DialogResetButton),
@@ -203,6 +213,10 @@ class JanelaPrincipal(QMainWindow):
             self.icones["modo_aresta"], "Modo Aresta", self)
         self.acao_modo_poligonal = QAction(
             self.icones["modo_poligonal"], "Modo Poligonal", self)
+        self.acao_modo_simplificar = QAction(
+            self.icones["modo_simplificar"], "Modo Simplificar", self)
+        self.acao_modo_dividir = QAction(
+            self.icones["modo_dividir"], "Modo Dividir", self)
 
         self.acao_modo_vertice.setShortcut("V")
         self.acao_modo_vertice.setCheckable(True)
@@ -220,11 +234,23 @@ class JanelaPrincipal(QMainWindow):
         self.acao_modo_poligonal.triggered.connect(
             lambda checked=False: self.cena.definir_modo("poligonal"))
 
+        self.acao_modo_simplificar.setShortcut("S")
+        self.acao_modo_simplificar.setCheckable(True)
+        self.acao_modo_simplificar.triggered.connect(
+            lambda checked=False: self.cena.definir_modo("simplificar"))
+
+        self.acao_modo_dividir.setShortcut("D")
+        self.acao_modo_dividir.setCheckable(True)
+        self.acao_modo_dividir.triggered.connect(
+            lambda checked=False: self.cena.definir_modo("dividir"))
+
         self.grupo_modos = QActionGroup(self)
         self.grupo_modos.setExclusive(True)
         self.grupo_modos.addAction(self.acao_modo_vertice)
         self.grupo_modos.addAction(self.acao_modo_aresta)
         self.grupo_modos.addAction(self.acao_modo_poligonal)
+        self.grupo_modos.addAction(self.acao_modo_simplificar)
+        self.grupo_modos.addAction(self.acao_modo_dividir)
 
         # Ações do Menu Algorítmo
         self.acao_componentes = QAction("Componentes Conexas", self)
@@ -324,6 +350,8 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addAction(self.acao_modo_vertice)
         menu_editar.addAction(self.acao_modo_aresta)
         menu_editar.addAction(self.acao_modo_poligonal)
+        menu_editar.addAction(self.acao_modo_simplificar)
+        menu_editar.addAction(self.acao_modo_dividir)
 
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
@@ -367,6 +395,9 @@ class JanelaPrincipal(QMainWindow):
         toolbar.addAction(self.acao_modo_vertice)
         toolbar.addAction(self.acao_modo_aresta)
         toolbar.addAction(self.acao_modo_poligonal)
+        toolbar.addAction(self.acao_modo_simplificar)
+        toolbar.addAction(self.acao_modo_dividir)
+        toolbar.addSeparator()
         # toolbar.addAction(self.acao_excluir)
         toolbar.addAction(self.acao_limpar_destaques)
         toolbar.addSeparator()
@@ -969,6 +1000,17 @@ class JanelaPrincipal(QMainWindow):
             self.acao_modo_vertice.setChecked(True)
             self.label_modo.setText(" MODO: VÉRTICE ")
             self.label_modo.setStyleSheet(self.css_modo_vertice)
+
+        elif modo == "simplificar":
+            self.acao_modo_simplificar.setChecked(True)
+            self.label_modo.setText(" MODO: SIMPLIFICAR ")
+            self.label_modo.setStyleSheet(
+                self.css_modo_simplificar)
+
+        elif modo == "dividir":
+            self.acao_modo_dividir.setChecked(True)
+            self.label_modo.setText(" MODO: DIVIDIR ")
+            self.label_modo.setStyleSheet(self.css_modo_dividir)
 
         return
 

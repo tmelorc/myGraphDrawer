@@ -19,6 +19,12 @@ class Mensagem(Enum):
     MODO_POLIGONAL = (
         "Clique em sequência nos vértices ou no vazio para criar a poligonal. Aperte Enter para finalizar", 0)
 
+    MODO_SIMPLIFICAR = (
+        "Clique em um vértice de grau 2 para simplificar o caminho.", 0)
+
+    MODO_DIVIDIR = (
+        "Clique duplo em uma aresta para dividir o caminho.", 0)
+
     GRAFO_PLANAR = (
         "O grafo atual é planar (nenhum subgrafo de Kuratowski)", MED_TIME)
 

@@ -42,6 +42,9 @@ class ModeloGrafo:
         # Armazena coordenadas visuais {id_vertice: (x, y)} para sincronia e JSON
         self.posicoes: Dict[int, Tuple[float, float]] = {}
 
+    # def degree(self, u: int) -> int:
+    #     return self.grafo.degree(u)
+
     # =========================================================================
     # 1. MANIPULAÇÃO DE VÉRTICES E ARESTAS (REGRAS DE GRAFO SIMPLES)
     # =========================================================================
@@ -102,6 +105,19 @@ class ModeloGrafo:
         """Remove a aresta entre u e v, se existir."""
         if self.grafo.has_edge(u, v):
             self.grafo.remove_edge(u, v)
+            return True
+        return False
+
+    def simplificar_vertice(self, vid: int) -> bool:
+        """Simplifica o caminho se o vértice tem grau 2 e não está em um ciclo."""
+        if vid in self.grafo:
+            grau = self.grafo.degree(vid)
+            vizinhos = sorted(self.grafo.neighbors(vid))
+            u, v = vizinhos[0], vizinhos[1]
+
+        if grau == 2 and not self.grafo.has_edge(u, v):
+            self.remover_vertice(vid)
+            self.adicionar_aresta(u, v)
             return True
         return False
 
