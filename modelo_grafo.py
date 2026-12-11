@@ -112,13 +112,14 @@ class ModeloGrafo:
         """Simplifica o caminho se o vértice tem grau 2 e não está em um ciclo."""
         if vid in self.grafo:
             grau = self.grafo.degree(vid)
+        if grau == 2:
             vizinhos = sorted(self.grafo.neighbors(vid))
             u, v = vizinhos[0], vizinhos[1]
 
-        if grau == 2 and not self.grafo.has_edge(u, v):
-            self.remover_vertice(vid)
-            self.adicionar_aresta(u, v)
-            return True
+            if not self.grafo.has_edge(u, v):
+                self.remover_vertice(vid)
+                self.adicionar_aresta(u, v)
+                return True
         return False
 
     def vertices_ordenados(self) -> List[int]:

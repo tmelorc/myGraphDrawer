@@ -31,6 +31,8 @@ class Mensagem(Enum):
     SUBGRAFO_NAO_PLANAR = (
         "Subgrafo não planar destacado (K_5 ou K_{3,3})", MED_TIME)
 
+    GRAFO_SIMPLIFICADO = ("Grafo já simplificado", MED_TIME)
+
     NOVO_GRAFO = ("Novo grafo criado", SMALL_TIME)
 
     SELECAO_LIMPA = ("Seleção limpa", SMALL_TIME)
@@ -45,11 +47,9 @@ class Mensagem(Enum):
 
     SALVAR_PNG = ("Imagem exportada para {caminho}", MED_TIME)
 
-    # MODO_ARESTA_ATIVO = (
-    #     "Modo aresta: clique no vértice de origem e depois no destino.", 0)
-
     VERTICE_CRIADO = ("Vértice {vid} criado", MED_TIME)
-    #  em ({x:.0f}, {y:.0f})
+
+    VERTICE_SIMPLIFICADO = ("{num} vértice(s) simplificado(s)", MED_TIME)
 
     ARESTA_CRIADA = ("Aresta ({u}, {v}) adicionada ao grafo", MED_TIME)
 

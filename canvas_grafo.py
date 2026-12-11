@@ -170,7 +170,7 @@ class CanvasGrafo(QWidget):
         self._origem_aresta = None
         self._ultimo_vertice_poligonal = None
         self._pos_mouse_poligonal = None
-        self._limpar_selecao()
+        self.limpar_selecao()
 
         if modo == "aresta":
             self.setCursor(Qt.CursorShape.CrossCursor)
@@ -179,10 +179,10 @@ class CanvasGrafo(QWidget):
             self.setCursor(Qt.CursorShape.CrossCursor)
             definir_mensagem_principal(Mensagem.MODO_POLIGONAL)
         elif modo == "simplificar":
-            # self.setCursor(Qt.CursorShape.CrossCursor)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
             definir_mensagem_principal(Mensagem.MODO_SIMPLIFICAR)
         elif modo == "dividir":
-            # self.setCursor(Qt.CursorShape.CrossCursor)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
             definir_mensagem_principal(Mensagem.MODO_DIVIDIR)
         else:
             self.unsetCursor()
@@ -191,9 +191,11 @@ class CanvasGrafo(QWidget):
         self.modo_alterado.emit(self._modo)
         self.update()
 
-    def _limpar_selecao(self) -> None:
+    def limpar_selecao(self) -> None:
         self._vertices_selecionados.clear()
         self._arestas_selecionadas.clear()
+        # self.limpar_destaques_algoritmos()
+        # self.update()
 
     def selecionar_tudo(self) -> None:
         """Seleciona todos os vértices e arestas do grafo atual."""
@@ -259,7 +261,7 @@ class CanvasGrafo(QWidget):
             if vid in self.modelo.grafo:
                 self.modelo.remover_vertice(vid)
 
-        self._limpar_selecao()
+        self.limpar_selecao()
         self._vertice_hover = None
         self._aresta_hover = None
         self.limpar_destaques_algoritmos()
@@ -279,7 +281,7 @@ class CanvasGrafo(QWidget):
         # self._origem_aresta = None
         # self._vertice_hover = None
         # self._aresta_hover = None
-        # self._limpar_selecao()
+        # self.limpar_selecao()
         # self.limpar_destaques_algoritmos()
         # self.grafo_alterado.emit()
         # self.update()
@@ -289,7 +291,7 @@ class CanvasGrafo(QWidget):
         self._origem_aresta = None
         self._vertice_hover = None
         self._aresta_hover = None
-        self._limpar_selecao()
+        self.limpar_selecao()
         self.limpar_destaques_algoritmos()
         self.grafo_alterado.emit()
         self.update()
@@ -365,7 +367,7 @@ class CanvasGrafo(QWidget):
 
     def destacar_arvore_geradora(self, arvore: List[Tuple[int, int]]) -> None:
         self.limpar_destaques_algoritmos()
-        self._limpar_selecao()
+        self.limpar_selecao()
         for u, v in self.modelo.grafo.edges():
             if (min(u, v), max(u, v)) not in arvore:
                 self._cores_arestas_alg[(min(u, v), max(u, v))] = QColor(
@@ -378,7 +380,7 @@ class CanvasGrafo(QWidget):
     def destacar_caminho_hamiltoniano(self) -> None:
         """Busca e destaca visualmente um Caminho Hamiltoniano no grafo atual."""
         self.limpar_destaques_algoritmos()
-        self._limpar_selecao()
+        self.limpar_selecao()
 
         caminho, status = self.modelo.encontrar_caminho_hamiltoniano()
 
@@ -439,7 +441,7 @@ class CanvasGrafo(QWidget):
             return
 
         self.limpar_destaques_algoritmos()
-        self._limpar_selecao()
+        self.limpar_selecao()
 
         # cor_vermelha = getattr(self, "_cor_kuratowski", QColor("#e53935"))
 
@@ -745,7 +747,7 @@ class CanvasGrafo(QWidget):
 
             # Preserva a seleção múltipla se o vértice clicado já estiver nela
             if vertice_clicado not in self._vertices_selecionados:
-                self._limpar_selecao()
+                self.limpar_selecao()
                 self._vertices_selecionados.add(vertice_clicado)
 
             self._arrastando_vertice = vertice_clicado
@@ -767,7 +769,7 @@ class CanvasGrafo(QWidget):
 
             # Preserva a seleção múltipla se a aresta clicada já estiver nela
             if not ja_selecionada:
-                self._limpar_selecao()
+                self.limpar_selecao()
                 self._arestas_selecionadas.add(aresta_norm)
 
             self._arrastando_aresta = aresta_clicada
@@ -777,7 +779,7 @@ class CanvasGrafo(QWidget):
             return
 
         # Clicou no vazio: cria vértice
-        self._limpar_selecao()
+        self.limpar_selecao()
         novo_vid = self.criar_vertice(x, y)
         self._vertices_selecionados.add(novo_vid)
         self._vertice_hover = novo_vid
@@ -845,7 +847,7 @@ class CanvasGrafo(QWidget):
                 and self._vertice_ja_estava_selecionado
                 and not self._houve_arraste
             ):
-                self._limpar_selecao()
+                self.limpar_selecao()
                 self.update()
 
             self._arrastando_vertice = None
@@ -902,7 +904,7 @@ class CanvasGrafo(QWidget):
             elif self._modo != "vertice":
                 self.definir_modo("vertice")
             else:
-                self._limpar_selecao()
+                self.limpar_selecao()
                 self.limpar_destaques_algoritmos()
             self.update()
         else:
