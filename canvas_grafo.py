@@ -27,7 +27,7 @@ class CanvasGrafo(QWidget):
     mensagem_status = pyqtSignal(str, int)
     vertice_hover_alterado = pyqtSignal(object)  # int (ID do vértice) ou None
 
-    RAIO_VERTICE = 18
+    RAIO_VERTICE = 20
     TOLERANCIA_ARESTA = 8.0
 
     def __init__(self, modelo: ModeloGrafo, parent=None) -> None:
@@ -703,6 +703,27 @@ class CanvasGrafo(QWidget):
                 else:
                     self.mensagem_status.emit(
                         f"Simplificação não permitida pois aresta {{{u}, {v}}} já existe", 5000)
+
+            self.update()
+            return
+
+        if self.modo_dividir:
+            if self._aresta_hover is not None:
+                u, v = self._aresta_hover
+
+                x1, y1 = self.modelo.posicoes[u]
+                x2, y2 = self.modelo.posicoes[v]
+                x3, y3 = (x1+x2)/2, (y1+y2)/2
+
+                self.modelo.remover_aresta(u, v)
+                vid = self.modelo.adicionar_vertice(x3, y3)
+                self.modelo.adicionar_aresta(u, vid)
+                self.modelo.adicionar_aresta(vid, v)
+
+                self.grafo_alterado.emit()
+
+                self.mensagem_status.emit(
+                    f"Aresta {{{u}, {v}}} dividida pelo novo vértice {vid}.", 5000)
 
             self.update()
             return
