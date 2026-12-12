@@ -41,6 +41,7 @@ class ModeloGrafo:
         self._proximo_id: int = 0
         # Armazena coordenadas visuais {id_vertice: (x, y)} para sincronia e JSON
         self.posicoes: Dict[int, Tuple[float, float]] = {}
+        self.kuratowski = ""
 
     # def degree(self, u: int) -> int:
     #     return self.grafo.degree(u)
@@ -293,7 +294,12 @@ class ModeloGrafo:
         if not eh_planar:
             self.sub_grafo_nao_planar = list(sub_grafo.edges())
 
-            # print(self.sub_grafo_nao_planar)
+            # print(sub_grafo.edges())
+            graus = [d for v, d in sub_grafo.degree()]
+            if 4 in graus:
+                self.kuratowski = 'K_5'
+            if 4 not in graus:
+                self.kuratowski = 'K_{3,3}'
 
         return "Sim" if eh_planar else "Não"
 

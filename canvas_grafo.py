@@ -461,8 +461,7 @@ class CanvasGrafo(QWidget):
         self.update()
 
     def destacar_subgrafo_nao_planar(self) -> None:
-        """Destaca em vermelho as arestas do subgrafo de Kuratowski (se não planar)."""
-        # print("destacando subgrafo não planar")
+        """Destaca em verde as arestas do subgrafo de Kuratowski (se não planar)."""
 
         arestas_kuratowski = getattr(self.modelo, "sub_grafo_nao_planar", None)
 
@@ -495,7 +494,9 @@ class CanvasGrafo(QWidget):
                 self._cores_textos_alg[v] = self._cor_texto_vertice_subgrafo
 
         self.mensagem_status.emit(
-            "Subgrafo não planar destacado (K₅ / K₃,₃).", 3000)
+            f"Subgrafo não planar destacado: {self.modelo.kuratowski}", 5000)
+
+        # todo: retomar a mensagem do modo, sem sobrescrever
 
         self.update()
 

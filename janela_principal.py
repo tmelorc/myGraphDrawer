@@ -4,7 +4,7 @@ import numpy as np
 from typing import List
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QByteArray, QSize
+from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent
 from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup
 from PyQt6.QtSvg import QSvgRenderer
 
@@ -134,6 +134,11 @@ class JanelaPrincipal(QMainWindow):
 
         self._definir_modo_inicial()
         self.atualizar_painel_analise()
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.StatusTip:
+            return True  # Impede que hover em menus/toolbar apague a statusBar
+        return super().event(event)
 
     # ========================================================================
     # 1. ÍCONES, AÇÕES, MENUS E BARRA DE FERRAMENTAS
@@ -466,6 +471,9 @@ class JanelaPrincipal(QMainWindow):
         self.tabela_metricas.verticalHeader().setVisible(False)
         self.tabela_metricas.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers)
+        self.tabela_metricas.setSelectionMode(
+            QAbstractItemView.SelectionMode.NoSelection)
+        self.tabela_metricas.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout_props.addWidget(self.tabela_metricas)
 
         layout_props.addWidget(QLabel("<b>Vértices</b>"))

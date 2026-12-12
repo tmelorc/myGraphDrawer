@@ -11,7 +11,7 @@ class Mensagem(Enum):
     # Mensagens fixas: (texto, duracao_ms)
 
     MODO_VERTICE = (
-        "Clique para adicionar vértices | Arraste vértices/arestas | Tecla E: Modo Aresta | Del: Excluir Selecionados | ESC: Limpar Seleção", 0)
+        "Clique para adicionar vértices | Arraste vértices/arestas | DEL: excluir selecionados | ESC: limpar seleção", 0)
 
     MODO_ARESTA = (
         "Clique no vértice inicial e depois em um vértice ou no vazio para criar o vértice final da aresta", 0)
