@@ -23,7 +23,7 @@ class Mensagem(Enum):
         "Clique em um vértice de grau 2 para simplificar o caminho.", 0)
 
     MODO_DIVIDIR = (
-        "Clique duplo em uma aresta para dividir o caminho.", 0)
+        "Clique em uma aresta para dividir o caminho.", 0)
 
     GRAFO_PLANAR = (
         "O grafo atual é planar (nenhum subgrafo de Kuratowski)", MED_TIME)

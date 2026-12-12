@@ -1,6 +1,5 @@
 # todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
-# bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg msg principal reaparecer
-# bug: nem todo vértice está destacado no kuratowski
+# bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg principal reaparecer
 
 import numpy as np
 from typing import List
@@ -252,6 +251,8 @@ class JanelaPrincipal(QMainWindow):
             "Caminho Hamiltoniano", self)
         self.acao_pontes = QAction("Pontes", self)
         self.acao_simplificar_grafo = QAction("Simplificar Grafo", self)
+        self.acao_particoes = QAction("Partições", self)
+        self.acao_particoes.triggered.connect(self.executar_particoes)
 
         # Ações do Menu Ajuda
         self.acao_sobre = QAction(self.icones["sobre"], "&Sobre", self)
@@ -339,10 +340,11 @@ class JanelaPrincipal(QMainWindow):
 
         # MENU Algoritmos
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
+        menu_algoritmos.addAction(self.acao_arvore_geradora)
         menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
         menu_algoritmos.addAction(self.acao_caminho_minimo)
         menu_algoritmos.addAction(self.acao_componentes)
-        menu_algoritmos.addAction(self.acao_arvore_geradora)
+        menu_algoritmos.addAction(self.acao_particoes)
         menu_algoritmos.addAction(self.acao_pontes)
 
         # MENU Grafos
@@ -698,6 +700,26 @@ class JanelaPrincipal(QMainWindow):
     # 3. ALGORITMOS VISUAIS
     # =========================================================================
 
+    def executar_particoes(self) -> None:
+        if self.modelo.grafo.number_of_nodes() == 0:
+            self.statusBar().showMessage("O grafo está vazio.", 3000)
+            return
+
+        particoes = self.modelo.obter_particoes_bipartido()
+        if particoes is None:
+            self.statusBar().showMessage("O grafo atual não é bipartido.", 4000)
+            return
+
+        particao_a, particao_b = particoes
+        self.cena.destacar_particoes(particao_a, particao_b)
+
+        a_str = ", ".join(map(str, particao_a)) if particao_a else "∅"
+        b_str = ", ".join(map(str, particao_b)) if particao_b else "∅"
+        self.statusBar().showMessage(
+            f"Grafo bipartido — Partição A: {{{a_str}}} | Partição B: {{{b_str}}}",
+            6000,
+        )
+
     def executar_caminho_minimo(self) -> None:
         nos = self.modelo.vertices_ordenados()
         if len(nos) < 2:
@@ -800,11 +822,11 @@ class JanelaPrincipal(QMainWindow):
             # bug: precisa voltar para a mensagem do modo corrente
             notificar_sequencia(
                 Mensagem.VERTICE_SIMPLIFICADO,
-                Mensagem.MODO_SIMPLIFICAR,
+                self.cena._mensagem_do_modo,
                 params_temp={
                     "num": num_v-len(self.modelo.grafo.nodes())})
         else:
-            notificar(Mensagem.GRAFO_SIMPLIFICADO)
+            notificar(self.cena._mensagem_do_modo)
     # =========================================================================
     # 4. PERSISTÊNCIA (NOVO, SALVAR JSON, ABRIR JSON, SALVAR MAT ADJ, EXPORTAR PNG)
     # =========================================================================
@@ -832,8 +854,6 @@ class JanelaPrincipal(QMainWindow):
         # self.statusBar().showMessage("Novo grafo criado.", 3000)
 
     def _ao_salvar_grafo(self) -> None:
-        # Sua lógica de salvamento aqui
-        # print('função executada no botão salvar')
         if self._arquivo_atual == "":
             # print('executar salvar como')
             self.salvar_json()
@@ -844,7 +864,7 @@ class JanelaPrincipal(QMainWindow):
     def _ao_criar_grafo(self) -> None:
         # Criar novo grafo
         print('função executada no grafo novo')
-        self.novo_grafo(self)
+        self.novo_grafo()
 
     def salvar_json(self) -> None:
         if self.modelo.grafo.number_of_nodes() == 0:
@@ -868,6 +888,8 @@ class JanelaPrincipal(QMainWindow):
             self.modelo.salvar_json(caminho)
             self._arquivo_atual = caminho
             self._atualizar_titulo()
+
+            # notificar(Mensagem.SALVAR_GRAFO)
 
             # todo: arrumar a exibição das msg na status bar ao salvar
             # if self.cena.modo_aresta:
@@ -928,7 +950,7 @@ class JanelaPrincipal(QMainWindow):
         try:
             self.modelo.salvar_matriz_adjacencia_csv(caminho)
             notificar_sequencia(
-                Mensagem.ABRIR_GRAFO,
+                Mensagem.SALVAR_MAT_ADJ,
                 self.cena._mensagem_do_modo(),
                 params_temp={"caminho": caminho},
             )
@@ -958,7 +980,7 @@ class JanelaPrincipal(QMainWindow):
         pixmap = self.cena.grab()
         if pixmap.save(caminho, "PNG"):
             notificar_sequencia(
-                Mensagem.ABRIR_GRAFO,
+                Mensagem.SALVAR_PNG,
                 self.cena._mensagem_do_modo(),
                 params_temp={"caminho": caminho},
             )
@@ -1023,7 +1045,7 @@ class JanelaPrincipal(QMainWindow):
         brush_fundo_destaque = QBrush(
             self.cena._cor_vertice_hover)
         brush_texto_destaque = QBrush(
-            QColor("#0000000"))
+            QColor("#000000"))
         brush_padrao = QBrush()
 
         for linha in range(self.tabela_graus.rowCount()):

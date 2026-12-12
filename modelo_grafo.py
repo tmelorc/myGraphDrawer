@@ -112,14 +112,14 @@ class ModeloGrafo:
         """Simplifica o caminho se o vértice tem grau 2 e não está em um ciclo."""
         if vid in self.grafo:
             grau = self.grafo.degree(vid)
-        if grau == 2:
-            vizinhos = sorted(self.grafo.neighbors(vid))
-            u, v = vizinhos[0], vizinhos[1]
+            if grau == 2:
+                vizinhos = sorted(self.grafo.neighbors(vid))
+                u, v = vizinhos[0], vizinhos[1]
 
-            if not self.grafo.has_edge(u, v):
-                self.remover_vertice(vid)
-                self.adicionar_aresta(u, v)
-                return True
+                if not self.grafo.has_edge(u, v):
+                    self.remover_vertice(vid)
+                    self.adicionar_aresta(u, v)
+                    return True
         return False
 
     def vertices_ordenados(self) -> List[int]:
@@ -181,6 +181,23 @@ class ModeloGrafo:
     # =========================================================================
     # 3. ALGORITMOS VISUAIS AUXILIARES
     # =========================================================================
+
+    def obter_particoes_bipartido(self) -> Optional[Tuple[List[int], List[int]]]:
+        """
+        Retorna (particao_0, particao_1) com os IDs ordenados de cada partição
+        se o grafo for bipartido, ou None caso contrário.
+        """
+        if self.grafo.number_of_nodes() == 0:
+            return [], []
+
+        try:
+            cores = nx.bipartite.color(self.grafo)
+        except nx.NetworkXError:
+            return None
+
+        particao_a = sorted(vid for vid, c in cores.items() if c == 0)
+        particao_b = sorted(vid for vid, c in cores.items() if c == 1)
+        return particao_a, particao_b
 
     def calcular_caminho_minimo(self, origem: int, destino: int) -> Optional[List[int]]:
         """Retorna a sequência de vértices do menor caminho entre origem e destino, ou None."""
