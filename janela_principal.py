@@ -1,5 +1,4 @@
 # todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
-# bug: no modo aresta, se 1o clique for no vazio, a notificação não fixa, pois criar vertice será chamado e isso fará a msg principal reaparecer
 
 import numpy as np
 from typing import List
@@ -25,6 +24,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QStyle,
     QTableWidget,
@@ -107,15 +107,16 @@ class JanelaPrincipal(QMainWindow):
         self.css_modo_dividir: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #000000;  background-color: {self.cena._cor_dividir.name()};"
 
-        splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        splitter.addWidget(self.cena)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.splitter.addWidget(self.cena)
 
-        painel_direito = self._criar_painel_analise()
-        splitter.addWidget(painel_direito)
+        self.painel_direito = self._criar_painel_analise()
+        self.splitter.addWidget(self.painel_direito)
 
-        splitter.setSizes([840, 400])
-        splitter.setCollapsible(0, False)
-        self.setCentralWidget(splitter)
+        self.splitter.setSizes([840, 400])
+        self.splitter.setCollapsible(0, False)
+        self.splitter.setCollapsible(1, True)
+        self.setCentralWidget(self.splitter)
 
         self._criar_icones()
         self._criar_acoes()
@@ -194,9 +195,10 @@ class JanelaPrincipal(QMainWindow):
         self.acao_selecionar_tudo = QAction("Selecionar Tudo", self)
         self.acao_excluir = QAction(
             self.icones["excluir"], "Excluir Selecionado", self)
-        # self.acao_limpar = QAction(
-        # self.icones["excluir"], "Limpar Tudo", self)
-        self.acao_limpar_destaques = QAction("Limpar Cores/Destaques", self)
+
+        self.acao_limpar_destaques = QAction(
+            self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
+
         # Modos de edição: mutuamente exclusivos, como botões de rádio
         self.acao_modo_vertice = QAction(
             self.icones["modo_vertice"], "Modo Vértice", self)
@@ -243,6 +245,18 @@ class JanelaPrincipal(QMainWindow):
         self.grupo_modos.addAction(self.acao_modo_simplificar)
         self.grupo_modos.addAction(self.acao_modo_dividir)
 
+        self.acao_painel_analise = QAction(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView),
+            "Painel Lateral",
+            self,
+        )
+        self.acao_painel_analise.setCheckable(True)
+        self.acao_painel_analise.setChecked(True)
+        self.acao_painel_analise.setShortcut("Ctrl+B")
+        self.acao_painel_analise.setToolTip(
+            "Exibir ou ocultar o painel lateral (Ctrl+B)")
+        self.acao_painel_analise.toggled.connect(self._alternar_painel_direito)
+
         # Ações do Menu Algorítmo
         self.acao_componentes = QAction("Componentes Conexas", self)
         self.acao_caminho_minimo = QAction("Caminho Mínimo...", self)
@@ -287,9 +301,9 @@ class JanelaPrincipal(QMainWindow):
 
         self.acao_simplificar_grafo.triggered.connect(self.simplificar_grafo)
 
-        self.acao_limpar_destaques = QAction(
-            self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
-        self.acao_limpar_destaques.triggered.connect(self.cena.limpar_selecao)
+        self.acao_limpar_destaques.setShortcut("Ctrl+L")
+        self.acao_limpar_destaques.triggered.connect(
+            self.cena.limpar_destaques_algoritmos)
 
         self.acao_selecionar_tudo.setShortcut("Ctrl+A")
         self.acao_selecionar_tudo.triggered.connect(self.cena.selecionar_tudo)
@@ -389,10 +403,12 @@ class JanelaPrincipal(QMainWindow):
         toolbar.addSeparator()
         # toolbar.addAction(self.acao_excluir)
         toolbar.addAction(self.acao_limpar_destaques)
-        # toolbar.addSeparator()
-        # toolbar.addAction(self.acao_caminho_minimo)
-        # toolbar.addAction(self.acao_componentes)
-        # toolbar.addAction(self.acao_pontes)
+        espacador = QWidget()
+        espacador.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        toolbar.addWidget(espacador)
+        toolbar.addAction(self.acao_painel_analise)
 
     def _criar_statusbar(self) -> None:
 
@@ -416,6 +432,15 @@ class JanelaPrincipal(QMainWindow):
     # =========================================================================
     # 2. PAINEL LATERAL DE ANÁLISE E MATRIZES
     # =========================================================================
+
+    def _alternar_painel_direito(self, visivel: bool) -> None:
+        if visivel:
+            self.painel_direito.show()
+            larguras = getattr(self, "_larguras_splitter_salvas", [840, 400])
+            self.splitter.setSizes(larguras)
+        else:
+            self._larguras_splitter_salvas = self.splitter.sizes()
+            self.painel_direito.hide()
 
     def _criar_painel_analise(self) -> QWidget:
         container = QWidget(self)
@@ -813,7 +838,6 @@ class JanelaPrincipal(QMainWindow):
         simplificado = False
         num_v = len(nodes)
         for vid in nodes:
-            # print(f"simplificando {vid}")
             tmpb = self.modelo.simplificar_vertice(vid)
             simplificado += tmpb
         if simplificado:
@@ -822,11 +846,11 @@ class JanelaPrincipal(QMainWindow):
             # bug: precisa voltar para a mensagem do modo corrente
             notificar_sequencia(
                 Mensagem.VERTICE_SIMPLIFICADO,
-                self.cena._mensagem_do_modo,
+                self.cena._mensagem_do_modo(),
                 params_temp={
                     "num": num_v-len(self.modelo.grafo.nodes())})
         else:
-            notificar(self.cena._mensagem_do_modo)
+            notificar(self.cena._mensagem_do_modo())
     # =========================================================================
     # 4. PERSISTÊNCIA (NOVO, SALVAR JSON, ABRIR JSON, SALVAR MAT ADJ, EXPORTAR PNG)
     # =========================================================================
@@ -996,6 +1020,7 @@ class JanelaPrincipal(QMainWindow):
     def _definir_modo_inicial(self) -> None:
         definir_mensagem_principal(Mensagem.MODO_VERTICE)
         self._ao_alterar_modo(self.cena._modo)
+        self.cena.setFocus()
 
     def _ao_alterar_modo(self, modo: str) -> None:
         """Sincroniza botões, menu e barra de status com o modo do canvas.
@@ -1025,6 +1050,8 @@ class JanelaPrincipal(QMainWindow):
             self.acao_modo_dividir.setChecked(True)
             self.label_modo.setText(" MODO: DIVIDIR ")
             self.label_modo.setStyleSheet(self.css_modo_dividir)
+
+        self.cena.setFocus()
 
         return
 
