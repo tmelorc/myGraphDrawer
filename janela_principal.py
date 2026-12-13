@@ -43,7 +43,7 @@ from modelo_grafo import ModeloGrafo, parsear_texto_matriz
 from gerador_grafos import GerenciadorGrafosPredefinidos, normalizar_layout
 from layouts import LAYOUTS
 from sobre import DialogoSobre, info_app
-
+from docs.guia_usuario import DialogoGuiaUsuario
 from mensagens import conectar_status_bar, Mensagem, notificar, notificar_sequencia, definir_mensagem_principal
 
 
@@ -276,6 +276,11 @@ class JanelaPrincipal(QMainWindow):
         # Ações do Menu Ajuda
         self.acao_sobre = QAction(self.icones["sobre"], "&Sobre", self)
 
+        self.acao_guia_usuario = QAction(
+            self.icones["ajuda"], "&Guia do Usuário", self)
+        self.acao_guia_usuario.setShortcut("F1")
+        self.acao_guia_usuario.triggered.connect(self.mostrar_guia_usuario)
+
         # ATALHOS
         self.acao_novo.setShortcut(QKeySequence.StandardKey.New)
         self.acao_novo.triggered.connect(self.novo_grafo)
@@ -384,6 +389,8 @@ class JanelaPrincipal(QMainWindow):
 
         # MENU Ajuda
         menu_ajuda = barra_menu.addMenu("A&juda")
+        menu_ajuda.addAction(self.acao_guia_usuario)
+        menu_ajuda.addSeparator()
         menu_ajuda.addAction(self.acao_sobre)
 
     def _criar_toolbar(self) -> None:
@@ -1069,11 +1076,23 @@ class JanelaPrincipal(QMainWindow):
     def mostrar_sobre(self) -> None:
         DialogoSobre(self).exec()
 
+    def mostrar_guia_usuario(self) -> None:
+        if getattr(self, "_dialogo_guia", None) is None:
+            self._dialogo_guia = DialogoGuiaUsuario(parent=None)
+        self._dialogo_guia.show()
+        self._dialogo_guia.raise_()
+        self._dialogo_guia.activateWindow()
+
     def _atualizar_titulo(self) -> None:
         if self._arquivo_atual:
             self.setWindowTitle(f"{info_app.NOME} — {self._arquivo_atual}")
         else:
             self.setWindowTitle(info_app.TITULO_JANELA)
+
+    def closeEvent(self, event) -> None:
+        if getattr(self, "_dialogo_guia", None) is not None:
+            self._dialogo_guia.close()
+        super().closeEvent(event)
 
     def destacar_linha_vertice(self, vid: int | None) -> None:
         """Destaca na tabela de graus a linha correspondente ao vértice sob o cursor."""

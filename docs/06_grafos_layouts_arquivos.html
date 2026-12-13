@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Grafos Predefinidos, Layouts e Arquivos</title>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #1e293b;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 24px 28px;
+        }
+        h1 {
+            color: #1d4ed8;
+            font-size: 22px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+            margin-top: 0;
+            margin-bottom: 16px;
+        }
+        h2 {
+            color: #0f172a;
+            font-size: 16px;
+            margin-top: 22px;
+            margin-bottom: 8px;
+        }
+        p {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+        }
+        ul, ol {
+            margin: 0 0 14px 0;
+            padding-left: 22px;
+            font-size: 14px;
+        }
+        li {
+            margin-bottom: 6px;
+        }
+        kbd {
+            background-color: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-bottom-width: 2px;
+            border-radius: 4px;
+            color: #0f172a;
+            display: inline-block;
+            font-family: "Consolas", "Liberation Mono", Menlo, monospace;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.2;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .badge-vertice { background-color: #2563eb; }
+        .badge-aresta { background-color: #ea580c; }
+        .badge-poligonal { background-color: #2FB21B; }
+        .badge-simplificar { background-color: #E284CD; color: #000000; }
+        .badge-dividir { background-color: #ECEC1A; color: #000000; }
+        .dica {
+            background-color: #eff6ff;
+            border-left: 4px solid #2563eb;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        .atencao {
+            background-color: #fff7ed;
+            border-left: 4px solid #ea580c;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        th {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: left;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+        }
+        td {
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
+            vertical-align: top;
+        }
+        tr:nth-child(even) td {
+            background-color: #f8fafc;
+        }
+        .cor-amostra {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-right: 6px;
+            border: 1px solid rgba(0,0,0,0.2);
+        }
+    </style>
+
+</head>
+<body>
+    <h1>6. Grafos Predefinidos, Layouts e Arquivos</h1>
+
+    <h2>Menu Grafos (Modelos Predefinidos)</h2>
+    <p>Permite gerar instantaneamente famílias clássicas de grafos para estudo e testes, como grafos completos (K<sub>n</sub>), ciclos (C<sub>n</sub>), caminhos (P<sub>n</sub>), bipartidos completos (K<sub>m,n</sub>), rodas (W<sub>n</sub>), cubos, grafo de Petersen, entre outros.</p>
+
+    <h2>Menu Layout</h2>
+    <p>Reorganiza suavemente (com transição animada) as posições dos vértices no canvas utilizando diferentes algoritmos de disposição espacial (Circular, Spring/Fruchterman-Reingold, Kamada-Kawai, Planar, Espectral, Aleatório, etc.), preservando todas as arestas e destaques ativos.</p>
+
+    <h2>Salvar, Abrir e Exportar (Menu Arquivo)</h2>
+    <ul>
+        <li><strong>Salvar / Abrir JSON (<kbd>Ctrl</kbd> + <kbd>S</kbd> / <kbd>Ctrl</kbd> + <kbd>O</kbd>):</strong> salva e restaura o grafo completo, incluindo a estrutura topológica e as coordenadas exatas <code>(x, y)</code> de cada vértice no canvas.</li>
+        <li><strong>Exportar Matriz CSV...:</strong> exporta a matriz de adjacência atual em formato tabular <code>.csv</code> para uso em planilhas ou scripts externos.</li>
+        <li><strong>Exportar PNG...:</strong> captura a imagem atual do canvas (incluindo cores de algoritmos e destaques) e salva em formato <code>.png</code>.</li>
+    </ul>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel de Análise e Matrizes</title>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #1e293b;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 24px 28px;
+        }
+        h1 {
+            color: #1d4ed8;
+            font-size: 22px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+            margin-top: 0;
+            margin-bottom: 16px;
+        }
+        h2 {
+            color: #0f172a;
+            font-size: 16px;
+            margin-top: 22px;
+            margin-bottom: 8px;
+        }
+        p {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+        }
+        ul, ol {
+            margin: 0 0 14px 0;
+            padding-left: 22px;
+            font-size: 14px;
+        }
+        li {
+            margin-bottom: 6px;
+        }
+        kbd {
+            background-color: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-bottom-width: 2px;
+            border-radius: 4px;
+            color: #0f172a;
+            display: inline-block;
+            font-family: "Consolas", "Liberation Mono", Menlo, monospace;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.2;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .badge-vertice { background-color: #2563eb; }
+        .badge-aresta { background-color: #ea580c; }
+        .badge-poligonal { background-color: #2FB21B; }
+        .badge-simplificar { background-color: #E284CD; color: #000000; }
+        .badge-dividir { background-color: #ECEC1A; color: #000000; }
+        .dica {
+            background-color: #eff6ff;
+            border-left: 4px solid #2563eb;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        .atencao {
+            background-color: #fff7ed;
+            border-left: 4px solid #ea580c;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        th {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: left;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+        }
+        td {
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
+            vertical-align: top;
+        }
+        tr:nth-child(even) td {
+            background-color: #f8fafc;
+        }
+        .cor-amostra {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-right: 6px;
+            border: 1px solid rgba(0,0,0,0.2);
+        }
+    </style>
+
+</head>
+<body>
+    <h1>5. Painel de Análise e Matrizes</h1>
+    <p>O painel lateral direito (alternável via <kbd>Ctrl</kbd> + <kbd>B</kbd>) é atualizado instantaneamente a cada edição feita no grafo.</p>
+
+    <h2>Aba Propriedades</h2>
+    <ul>
+        <li><strong>Propriedades Gerais:</strong> apresenta métricas globais calculadas automaticamente, como ordem (número de vértices), tamanho (número de arestas), densidade, conectividade, planaridade, bipartição, número cromático/ciclos e diâmetro/raio (quando conexo).</li>
+        <li><strong>Tabela de Vértices:</strong> lista cada vértice com seu <em>Grau</em>, indicação se é um <em>Vértice de Corte</em> (articulação) e a lista de seus <em>Vizinhos</em>.</li>
+        <li><strong>Sincronia com o Canvas:</strong> ao passar o cursor sobre qualquer vértice no desenho, a linha correspondente na tabela é automaticamente destacada e centralizada na rolagem.</li>
+    </ul>
+
+    <h2>Aba Matrizes</h2>
+    <ul>
+        <li><strong>Visualização e Cópia:</strong> utilize o seletor para alternar entre a <strong>Matriz de Adjacência (A)</strong>, a <strong>Matriz de Incidência (B)</strong> e a <strong>Matriz Laplaciana (L = D &minus; A)</strong>. O botão <em>Copiar</em> envia a matriz formatada para a área de transferência.</li>
+        <li><strong>Gerar Grafo a partir de Matriz:</strong> digite ou cole uma matriz de adjacência (valores separados por espaços e linhas por quebras de linha) no campo de texto — ou carregue um arquivo <code>.txt</code>/<code>.csv</code> pelo botão <em>De um arquivo</em> — e clique em <strong>Criar grafo a partir da matriz</strong> (limite de até 60 vértices).</li>
+    </ul>
+
+    <div class="dica">
+        <strong>Tratamento automático na importação:</strong> Se a matriz digitada contiver valores na diagonal principal, valores maiores que 1 ou for assimétrica, o aplicativo ajusta automaticamente para gerar um grafo simples não direcionado e informa os ajustes na barra de status.
+    </div>
+</body>
+</html>

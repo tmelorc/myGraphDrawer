@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Visão Geral e Primeiros Passos</title>
+
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #1e293b;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 24px 28px;
+        }
+
+        h1 {
+            color: #1d4ed8;
+            font-size: 22px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+            margin-top: 0;
+            margin-bottom: 16px;
+        }
+
+        h2 {
+            color: #0f172a;
+            font-size: 16px;
+            margin-top: 22px;
+            margin-bottom: 8px;
+        }
+
+        p {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+        }
+
+        ul,
+        ol {
+            margin: 0 0 14px 0;
+            padding-left: 22px;
+            font-size: 14px;
+        }
+
+        li {
+            margin-bottom: 6px;
+        }
+
+        kbd {
+            background-color: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-bottom-width: 2px;
+            border-radius: 4px;
+            color: #0f172a;
+            display: inline-block;
+            font-family: "Consolas", "Liberation Mono", Menlo, monospace;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.2;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .badge-vertice {
+            background-color: #2563eb;
+        }
+
+        .badge-aresta {
+            background-color: #ea580c;
+        }
+
+        .badge-poligonal {
+            background-color: #2FB21B;
+        }
+
+        .badge-simplificar {
+            background-color: #E284CD;
+            color: #000000;
+        }
+
+        .badge-dividir {
+            background-color: #ECEC1A;
+            color: #000000;
+        }
+
+        .dica {
+            background-color: #eff6ff;
+            border-left: 4px solid #2563eb;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+
+        .atencao {
+            background-color: #fff7ed;
+            border-left: 4px solid #ea580c;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+
+        th {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: left;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+        }
+
+        td {
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
+            vertical-align: top;
+        }
+
+        tr:nth-child(even) td {
+            background-color: #f8fafc;
+        }
+
+        .cor-amostra {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-right: 6px;
+            border: 1px solid rgba(0, 0, 0, 0.2);
+        }
+
+        .cabecalho-app {
+            text-align: center;
+            padding: 0px 0 0px 0;
+            margin-bottom: 2px;
+            border-bottom: 1px solid #e2e8f0;
+            /* background-color: #296db1; */
+        }
+
+        .cabecalho-app .nome-app {
+            font-size: 20px;
+            font-weight: 700;
+            color: #0f172a;
+            margin-top: 0px;
+            margin-bottom: 0px;
+        }
+
+        .cabecalho-app .subtitulo-app {
+            font-size: 13px;
+            color: #64748b;
+        }
+    </style>
+
+</head>
+
+<body>
+    <div class="cabecalho-app">
+        <img src="../sobre/icone.svg" width="64" height="64" alt="myGraphDrawer">
+        <div class="nome-app">myGraphDrawer</div>
+        <div class="subtitulo-app">Guia do Usuário</div>
+    </div>
+    <h1>1. Visão Geral e Primeiros Passos</h1>
+    <p>O <strong>myGraphDrawer</strong> é um editor interativo e analisador visual de grafos simples não direcionados.
+        Ele permite desenhar grafos livremente, inspecionar suas propriedades estruturais em tempo real e executar
+        algoritmos clássicos diretamente sobre o desenho.</p>
+
+    <h2>Anatomia da Interface</h2>
+    <ul>
+        <li><strong>Área de Desenho (Canvas):</strong> região central branca onde vértices e arestas são criados,
+            movidos e destacados. Ao passar o cursor sobre um vértice, seus vizinhos e arestas incidentes são realçados
+            automaticamente.</li>
+        <li><strong>Barra de Ferramentas Superior:</strong> reúne atalhos rápidos para manipulação de arquivos (Novo,
+            Abrir, Salvar), alternância entre os modos de edição, o botão de <em>Limpar Cores/Destaques</em> (borracha)
+            e o controle do painel lateral.</li>
+        <li><strong>Barra de Status Inferior:</strong> exibe instruções contextuais sobre a operação em andamento à
+            esquerda e um indicador colorido à direita mostrando o modo de edição ativo no momento.</li>
+        <li><strong>Painel Lateral de Análise (<kbd>Ctrl</kbd> + <kbd>B</kbd>):</strong> painel retrátil à direita
+            dividido em duas abas — <em>Propriedades</em> (métricas globais e tabela de vértices) e <em>Matrizes</em>
+            (Adjacência, Incidência e Laplaciana).</li>
+    </ul>
+
+    <h2>Criando seu Primeiro Grafo</h2>
+    <ol>
+        <li>Ao abrir o aplicativo, o <span class="badge badge-vertice">MODO: VÉRTICE</span> já estará ativo. Clique em
+            qualquer ponto vazio do canvas para criar os vértices desejados.</li>
+        <li>Pressione <kbd>E</kbd> (ou clique no ícone correspondente na barra superior) para ativar o <span
+                class="badge badge-aresta">MODO: ARESTA</span>.</li>
+        <li>Clique sobre o vértice de origem (ele ficará destacado em vermelho) e, em seguida, clique sobre o vértice de
+            destino para conectar os dois.</li>
+        <li>Se quiser desenhar uma sequência contínua de arestas sem precisar clicar duas vezes em cada vértice
+            intermediário, experimente o <span class="badge badge-poligonal">MODO: POLIGONAL</span> pressionando
+            <kbd>P</kbd>.
+        </li>
+    </ol>
+
+    <div class="dica">
+        <strong>Dica:</strong> Você não precisa criar todos os vértices antes de ligar as arestas. No <em>Modo
+            Aresta</em> ou no <em>Modo Poligonal</em>, clicar em uma área vazia cria automaticamente um novo vértice
+        naquela posição e já o utiliza na conexão.
+    </div>
+</body>
+
+</html>

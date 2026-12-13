@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Atalhos de Teclado e Mouse</title>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #1e293b;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 24px 28px;
+        }
+        h1 {
+            color: #1d4ed8;
+            font-size: 22px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+            margin-top: 0;
+            margin-bottom: 16px;
+        }
+        h2 {
+            color: #0f172a;
+            font-size: 16px;
+            margin-top: 22px;
+            margin-bottom: 8px;
+        }
+        p {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+        }
+        ul, ol {
+            margin: 0 0 14px 0;
+            padding-left: 22px;
+            font-size: 14px;
+        }
+        li {
+            margin-bottom: 6px;
+        }
+        kbd {
+            background-color: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-bottom-width: 2px;
+            border-radius: 4px;
+            color: #0f172a;
+            display: inline-block;
+            font-family: "Consolas", "Liberation Mono", Menlo, monospace;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.2;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .badge-vertice { background-color: #2563eb; }
+        .badge-aresta { background-color: #ea580c; }
+        .badge-poligonal { background-color: #2FB21B; }
+        .badge-simplificar { background-color: #E284CD; color: #000000; }
+        .badge-dividir { background-color: #ECEC1A; color: #000000; }
+        .dica {
+            background-color: #eff6ff;
+            border-left: 4px solid #2563eb;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        .atencao {
+            background-color: #fff7ed;
+            border-left: 4px solid #ea580c;
+            padding: 10px 14px;
+            border-radius: 0 6px 6px 0;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0;
+            font-size: 13.5px;
+        }
+        th {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: left;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+        }
+        td {
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
+            vertical-align: top;
+        }
+        tr:nth-child(even) td {
+            background-color: #f8fafc;
+        }
+        .cor-amostra {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-right: 6px;
+            border: 1px solid rgba(0,0,0,0.2);
+        }
+    </style>
+
+</head>
+<body>
+    <h1>3. Atalhos de Teclado e Mouse</h1>
+    <p>Utilize os atalhos abaixo para alternar ferramentas e manipular o grafo sem tirar as mãos do teclado:</p>
+
+    <h2>Ferramentas e Modos de Interação</h2>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 32%;">Atalho</th>
+                <th>Ação</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><kbd>V</kbd></td>
+                <td>Ativa o <strong>Modo Vértice</strong> (selecionar, mover e criar nós).</td>
+            </tr>
+            <tr>
+                <td><kbd>E</kbd></td>
+                <td>Ativa o <strong>Modo Aresta</strong> (conectar pares de vértices).</td>
+            </tr>
+            <tr>
+                <td><kbd>P</kbd></td>
+                <td>Ativa o <strong>Modo Poligonal</strong> (sequência contínua de arestas).</td>
+            </tr>
+            <tr>
+                <td><kbd>S</kbd></td>
+                <td>Ativa o <strong>Modo Simplificar</strong> (suprimir vértice de grau 2).</td>
+            </tr>
+            <tr>
+                <td><kbd>D</kbd></td>
+                <td>Ativa o <strong>Modo Dividir</strong> (subdividir aresta no ponto médio).</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>Seleção, Cancelamento e Visualização</h2>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 32%;">Atalho</th>
+                <th>Ação</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>A</kbd></td>
+                <td>Seleciona todos os vértices e arestas do grafo atual.</td>
+            </tr>
+            <tr>
+                <td><kbd>Delete</kbd></td>
+                <td>Exclui os vértices e arestas explicitamente selecionados.</td>
+            </tr>
+            <tr>
+                <td><kbd>Enter</kbd></td>
+                <td>Finaliza a cadeia atual no <strong>Modo Poligonal</strong>.</td>
+            </tr>
+            <tr>
+                <td><kbd>ESC</kbd></td>
+                <td>Cancela a aresta/poligonal em andamento; se não houver operação ativa, retorna ao <strong>Modo Vértice</strong> ou limpa a seleção atual (preservando cores de algoritmos).</td>
+            </tr>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>K</kbd></td>
+                <td>Destaca o subgrafo de Kuratowski (K<sub>5</sub> ou K<sub>3,3</sub>) caso o grafo não seja planar.</td>
+            </tr>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>B</kbd></td>
+                <td>Exibe ou oculta o painel lateral de Propriedades e Matrizes.</td>
+            </tr>
+            <tr>
+                <td><kbd>F1</kbd></td>
+                <td>Abre este Guia do Usuário.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>Arquivos</h2>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 32%;">Atalho</th>
+                <th>Ação</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>N</kbd></td>
+                <td>Cria um novo grafo em branco.</td>
+            </tr>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>O</kbd></td>
+                <td>Abre um arquivo de grafo salvo em formato <code>.json</code>.</td>
+            </tr>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>S</kbd></td>
+                <td>Salva o grafo no arquivo <code>.json</code> atual.</td>
+            </tr>
+            <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></td>
+                <td>Salva o grafo em um novo arquivo (<em>Salvar Como...</em>).</td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>
