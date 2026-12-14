@@ -14,7 +14,7 @@ class Mensagem(Enum):
         "Clique para selecionar vértices/arestas; segure Shift para adicionar ou remover da seleção", 0)
 
     MODO_VERTICE = (
-        "Clique para adicionar vértices | Arraste vértices/arestas | DEL: excluir selecionados | ESC: limpar seleção", 0)
+        "Clique para adicionar vértices | Clique/arraste um vértices | DEL: excluir | ESC: limpar seleção", 0)
 
     MODO_ARESTA = (
         "Clique no vértice inicial e depois em um vértice ou no vazio para criar o vértice final da aresta", 0)

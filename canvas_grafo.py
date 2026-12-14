@@ -79,8 +79,8 @@ class CanvasGrafo(QWidget):
         # Recursos gráficos pré-alocados: cores, linhas, fontes
         self._cor_fundo = QColor("#ffffff")
 
-        # Seleção - Ciano
-        self._cor_selecao = QColor("#0284c7")
+        # Seleção Label - Roxo
+        self._cor_selecao = QColor("#7c3aed")
 
         # Vértices - Azul
         self._cor_vertice = QColor("#2563eb")
@@ -460,45 +460,14 @@ class CanvasGrafo(QWidget):
             self.update()
             return
 
-        # Se existe caminho Hamiltoniano
-        # print(caminho)
-        # u, v = (min((caminho[-1], caminho[0])),
-        #         max((caminho[-1], caminho[0])))
-        # print("aresta final:", u, v)
-        # print((u, v) in self.modelo.grafo.edges())
-        # print((v, u) in self.modelo.grafo.edges())
-
         arestas = [(caminho[i], caminho[i+1]) for i in range(len(caminho)-1)]
-        # print(arestas)
-        # arestas = arestas + [(0, 1)]
-        # print(arestas)
         self.destacar_arestas_on_off(arestas)
         self.update()
-
-        # self._vertices_destacados = set(caminho)
-        # self._arestas_destacadas = {
-        #     (min(caminho[i], caminho[i + 1]), max(caminho[i], caminho[i + 1]))
-        #     for i in range(len(caminho) - 1)
-        # }
 
         tmp_str = "Ciclo" if caminho[0] == caminho[-1] else "Caminho"
         sequencia_str = " → ".join(map(str, caminho))
         self.mensagem_status.emit(
             f"{tmp_str} Hamiltoniano: {sequencia_str}", 0)
-
-        # for u, v in self.modelo.grafo.edges():
-        #     if (min(u, v), max(u, v)) not in self._arestas_destacadas:
-        #         self._cores_arestas_alg[(min(u, v), max(u, v))] = self._cor_off
-        #     else:
-        #         self._cores_arestas_alg[(
-        #             min(u, v), max(u, v))] = QColor("#00aa55")
-
-        # for vid in caminho:
-        #     self._cores_vertices_alg[vid] = cor
-        # for i in range(len(caminho) - 1):
-        #     u, v = caminho[i], caminho[i + 1]
-        #     self._cores_arestas_alg[(min(u, v), max(u, v))
-        #                             ] = cor
 
     def destacar_subgrafo_nao_planar(self) -> None:
         """Destaca as arestas do subgrafo de Kuratowski (se não planar)."""
@@ -681,7 +650,6 @@ class CanvasGrafo(QWidget):
     # =================================================================
     # 6. EVENTOS DE MOUSE E TECLADO
     # =================================================================
-
     def mousePressEvent(self, event: QMouseEvent) -> None:
         self.setFocus()
         if event.button() != Qt.MouseButton.LeftButton:
@@ -692,14 +660,20 @@ class CanvasGrafo(QWidget):
         vertice_clicado = self._obter_vertice_em(x, y)
         aresta_clicada = self._obter_aresta_em(x, y)
 
-        if event.button() == Qt.MouseButton.LeftButton and self._modo == "selecao":
-            pos = event.position()
+        # -----------------------------------------------------------------
+        # MODO SELEÇÃO: multi-seleção (Shift) + arraste em grupo
+        # -----------------------------------------------------------------
+        if self._modo == "selecao":
             shift_pressionado = bool(
-                event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            )
+            self._houve_arraste = False
+            self._clique_inicial_x = x
+            self._clique_inicial_y = y
+            self._ultimo_x = x
+            self._ultimo_y = y
 
-            # 1. Verifica primeiro se clicou em algum vértice (prioridade sobre aresta)
-            vertice_clicado = self._obter_vertice_em(x, y)
-
+            # 1. Prioridade para vértice
             if vertice_clicado is not None:
                 if shift_pressionado:
                     if vertice_clicado in self._vertices_selecionados:
@@ -707,22 +681,20 @@ class CanvasGrafo(QWidget):
                     else:
                         self._vertices_selecionados.add(vertice_clicado)
                 else:
-                    # Se clicou em um vértice que JÁ faz parte de uma seleção múltipla,
-                    # não limpa ainda — permite arrastar o grupo inteiro!
+                    # Só substitui a seleção se clicou fora do grupo já selecionado
                     if vertice_clicado not in self._vertices_selecionados:
                         self._vertices_selecionados = {vertice_clicado}
                         self._arestas_selecionadas.clear()
 
-                self._arrastando_selecao = True
-                self._ultima_pos_mouse = pos
-                # Emite sinal para atualizar painel de propriedades/status
-                self.grafo_alterado.emit()
+                self._arrastando_selecao = bool(
+                    self._obter_vertices_para_mover())
+                if self._arrastando_selecao:
+                    self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                self._atualizar_status_selecao()
                 self.update()
                 return
 
-            # 2. Se não clicou em vértice, verifica se clicou em alguma aresta
-            aresta_clicada = self._obter_aresta_em(x, y)
-
+            # 2. Aresta
             if aresta_clicada is not None:
                 chave = self._normalizar_aresta(*aresta_clicada)
                 if shift_pressionado:
@@ -731,29 +703,35 @@ class CanvasGrafo(QWidget):
                     else:
                         self._arestas_selecionadas.add(chave)
                 else:
-                    self._vertices_selecionados.clear()
-                    self._arestas_selecionadas = {chave}
+                    if chave not in self._arestas_selecionadas:
+                        self._vertices_selecionados.clear()
+                        self._arestas_selecionadas = {chave}
 
-                self.grafo_alterado.emit()
+                self._arrastando_selecao = bool(
+                    self._obter_vertices_para_mover())
+                if self._arrastando_selecao:
+                    self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                self._atualizar_status_selecao()
                 self.update()
                 return
 
-            # 3. Clicou no espaço vazio: limpa a seleção (a menos que Shift esteja segurado)
+            # 3. Clique no vazio
             if not shift_pressionado:
-                self._vertices_selecionados.clear()
-                self._arestas_selecionadas.clear()
-                self.grafo_alterado.emit()
+                self.limpar_selecao()
+                self._mostrar_mensagem_do_modo()
                 self.update()
             return
 
+        # -----------------------------------------------------------------
+        # MODO ARESTA
+        # -----------------------------------------------------------------
         if self.modo_aresta:
             if self._origem_aresta is None:
                 if vertice_clicado is not None:
                     self._origem_aresta = vertice_clicado
                     self._origem_aresta_recem_criada = False
                 else:
-                    new_v = self.criar_vertice(
-                        x, y, notificar_status=False)
+                    new_v = self.criar_vertice(x, y, notificar_status=False)
                     self._vertice_hover = new_v
                     self.vertice_hover_alterado.emit(new_v)
                     self._origem_aresta = new_v
@@ -800,9 +778,11 @@ class CanvasGrafo(QWidget):
             self.update()
             return
 
+        # -----------------------------------------------------------------
+        # MODO POLIGONAL
+        # -----------------------------------------------------------------
         if self.modo_poligonal:
             if self._ultimo_vertice_poligonal is None:
-                # Inicia uma nova poligonal (seleciona vértice existente ou cria novo)
                 vid = vertice_clicado if vertice_clicado is not None else self.criar_vertice(
                     x, y, notificar_status=False)
                 self._ultimo_vertice_poligonal = vid
@@ -811,11 +791,9 @@ class CanvasGrafo(QWidget):
                     f"Poligonal iniciada no vértice {vid}. Clique no próximo ponto ou pressione Enter para finalizar.", 0
                 )
             else:
-                # as duas linhas abaixo podem ser estranhas
                 self._pos_mouse_poligonal = (x, y)
                 self.update()
                 if vertice_clicado == self._ultimo_vertice_poligonal:
-                    # Clicar no mesmo vértice atual encerra a poligonal sem criar laço
                     self._ultimo_vertice_poligonal = None
                     self._pos_mouse_poligonal = None
                     self.mensagem_status.emit(
@@ -841,20 +819,19 @@ class CanvasGrafo(QWidget):
             self.update()
             return
 
+        # -----------------------------------------------------------------
+        # MODO SIMPLIFICAR
+        # -----------------------------------------------------------------
         if self.modo_simplificar:
             if vertice_clicado is not None:
                 vid = vertice_clicado
-                grau = self.modelo.grafo.degree(vid)
-
-                if grau != 2:
+                if self.modelo.grafo.degree(vid) != 2:
                     return
 
                 u, v = sorted(self.modelo.grafo.neighbors(vid))
-
                 if not self.modelo.grafo.has_edge(u, v):
                     self.modelo.simplificar_vertice(vid)
                     self.grafo_alterado.emit()
-
                     self.mensagem_status.emit(
                         f"Vértice {vid} simplificado. Aresta {{{u}, {v}}} adicionada.", 5000)
                 else:
@@ -864,13 +841,15 @@ class CanvasGrafo(QWidget):
             self.update()
             return
 
+        # -----------------------------------------------------------------
+        # MODO DIVIDIR
+        # -----------------------------------------------------------------
         if self.modo_dividir:
             if self._aresta_hover is not None:
                 u, v = self._aresta_hover
-
                 x1, y1 = self.modelo.posicoes[u]
                 x2, y2 = self.modelo.posicoes[v]
-                x3, y3 = (x1+x2)/2, (y1+y2)/2
+                x3, y3 = (x1 + x2) / 2, (y1 + y2) / 2
 
                 self.modelo.remover_aresta(u, v)
                 vid = self.modelo.adicionar_vertice(x3, y3)
@@ -878,18 +857,16 @@ class CanvasGrafo(QWidget):
                 self.modelo.adicionar_aresta(vid, v)
 
                 self.grafo_alterado.emit()
-
                 self.mensagem_status.emit(
                     f"Aresta {{{u}, {v}}} dividida pelo novo vértice {vid}.", 5000)
 
             self.update()
             return
 
-        # Modo Vértice
-
-        # Se clique ocorreu em um vértice já existente
+        # -----------------------------------------------------------------
+        # MODO VÉRTICE: selecionar / arrastar um único vértice (ou criar no vazio)
+        # -----------------------------------------------------------------
         if vertice_clicado is not None:
-            # Só considera "já selecionado isoladamente" se era o ÚNICO item selecionado (para o toggle no release)
             self._vertice_ja_estava_selecionado = (
                 self._vertices_selecionados == {vertice_clicado}
                 and not self._arestas_selecionadas
@@ -900,41 +877,15 @@ class CanvasGrafo(QWidget):
             self._ultimo_x = x
             self._ultimo_y = y
 
-            # Preserva a seleção múltipla se o vértice clicado já estiver nela
-            if vertice_clicado not in self._vertices_selecionados:
-                self.limpar_selecao()
-                self._vertices_selecionados.add(vertice_clicado)
-
+            # Seleção única: limpa qualquer seleção anterior e seleciona só este vértice
+            self.limpar_selecao()
+            self._vertices_selecionados.add(vertice_clicado)
             self._arrastando_vertice = vertice_clicado
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self.update()
             return
 
-        # Se clique ocorreu em uma aresta já existente
-        if aresta_clicada is not None:
-            u, v = aresta_clicada
-            # Normaliza a ordem da tupla caso seu conjunto guarde (min, max) ou ambas as ordens
-            aresta_norm = (min(u, v), max(u, v))
-            ja_selecionada = (
-                aresta_clicada in self._arestas_selecionadas
-                or aresta_norm in self._arestas_selecionadas
-            )
-
-            self._ultimo_x = x
-            self._ultimo_y = y
-
-            # Preserva a seleção múltipla se a aresta clicada já estiver nela
-            if not ja_selecionada:
-                self.limpar_selecao()
-                self._arestas_selecionadas.add(aresta_norm)
-
-            if self._modo == "vertice":
-                self.setCursor(Qt.CursorShape.ClosedHandCursor)
-
-            self._arrastando_aresta = aresta_clicada
-            self.update()
-            return
-
-        # Clicou no vazio: cria vértice
+        # Clicou no vazio: cria vértice e o seleciona isoladamente
         self.limpar_selecao()
         novo_vid = self.criar_vertice(x, y)
         self._vertices_selecionados.add(novo_vid)
@@ -943,32 +894,11 @@ class CanvasGrafo(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-
         x = float(event.position().x())
         y = float(event.position().y())
 
-        # todo: arrumar para não mover antes de 3px
-        if not self._houve_arraste and math.hypot(x - self._clique_inicial_x, y - self._clique_inicial_y) > 3.0:
-            self._houve_arraste = True
-
-        if self._modo == "selecao" and self._arrastando_selecao and self._ultima_pos_mouse is not None:
-            pos_atual = event.position()
-            dx = pos_atual.x() - self._ultima_pos_mouse.x()
-            dy = pos_atual.y() - self._ultima_pos_mouse.y()
-
-            # Só considera arraste se o mouse deslocou pelo menos 3 pixels
-
-            for v in self._vertices_selecionados:
-                # Ajuste conforme a estrutura onde você guarda as coordenadas (x, y) dos vértices
-                x_ant, y_ant = self.modelo.posicoes[v]
-                self.modelo.posicoes[v] = (x_ant + dx, y_ant + dy)
-
-            self._ultima_pos_mouse = pos_atual
-            self.update()
-            return
-
-        if self._arrastando_vertice is not None:
-            # Só considera arraste se o mouse deslocou pelo menos 3 pixels
+        # 1. Arraste em grupo no Modo Seleção
+        if self._modo == "selecao" and self._arrastando_selecao:
             if not self._houve_arraste and math.hypot(x - self._clique_inicial_x, y - self._clique_inicial_y) > 3.0:
                 self._houve_arraste = True
 
@@ -984,25 +914,32 @@ class CanvasGrafo(QWidget):
                         self.modelo.atualizar_posicao(vid, vx + dx, vy + dy)
                 self.update()
             else:
-                # Mantém _ultimo_x/_ultimo_y sincronizados enquanto ainda está dentro da deadzone de 3px
                 self._ultimo_x = x
                 self._ultimo_y = y
             return
 
-        if self._arrastando_aresta is not None:
-            dx = x - self._ultimo_x
-            dy = y - self._ultimo_y
-            self._ultimo_x = x
-            self._ultimo_y = y
+        # 2. Arraste de vértice único no Modo Vértice
+        if self._arrastando_vertice is not None:
+            if not self._houve_arraste and math.hypot(x - self._clique_inicial_x, y - self._clique_inicial_y) > 3.0:
+                self._houve_arraste = True
 
-            for vid in self._obter_vertices_para_mover():
+            if self._houve_arraste:
+                dx = x - self._ultimo_x
+                dy = y - self._ultimo_y
+                self._ultimo_x = x
+                self._ultimo_y = y
+
+                vid = self._arrastando_vertice
                 if vid in self.modelo.posicoes:
                     vx, vy = self.modelo.posicoes[vid]
                     self.modelo.atualizar_posicao(vid, vx + dx, vy + dy)
-            self.update()
+                self.update()
+            else:
+                self._ultimo_x = x
+                self._ultimo_y = y
             return
 
-        # Atualiza estado de hover (repinta apenas se o alvo sob o mouse mudar)
+        # 3. Atualiza estado de hover (repinta apenas se o alvo sob o mouse mudar)
         novo_v_hover = self._obter_vertice_em(x, y)
         nova_a_hover = None if novo_v_hover is not None else self._obter_aresta_em(
             x, y)
@@ -1016,30 +953,25 @@ class CanvasGrafo(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-
-        if event.button() == Qt.MouseButton.LeftButton and self._arrastando_selecao:
-            self._arrastando_selecao = False
-            self._ultima_pos_mouse = None
+        if event.button() != Qt.MouseButton.LeftButton:
             return
 
-        if event.button() == Qt.MouseButton.LeftButton:
+        if self._arrastando_selecao:
+            self._arrastando_selecao = False
+            self._houve_arraste = False
+            self.unsetCursor()
+            return
+
+        if self._arrastando_vertice is not None:
             # Se clicou em um vértice que já estava selecionado e não arrastou, tira a seleção
-            if (
-                self._arrastando_vertice is not None
-                and self._vertice_ja_estava_selecionado
-                and not self._houve_arraste
-            ):
+            if self._vertice_ja_estava_selecionado and not self._houve_arraste:
                 self.limpar_selecao()
                 self.update()
 
             self._arrastando_vertice = None
             self._vertice_ja_estava_selecionado = False
             self._houve_arraste = False
-
-            if self._arrastando_aresta is not None:
-                self._arrastando_aresta = None
-                if not self.modo_aresta:
-                    self.unsetCursor()
+            self.unsetCursor()
 
     def leaveEvent(self, event) -> None:
         """Limpa o destaque de hover quando o cursor sai da área do canvas."""
@@ -1051,6 +983,16 @@ class CanvasGrafo(QWidget):
                 self.vertice_hover_alterado.emit(None)
             self.update()
         super().leaveEvent(event)
+
+    def _atualizar_status_selecao(self) -> None:
+        qtd_v = len(self._vertices_selecionados)
+        qtd_a = len(self._arestas_selecionadas)
+        if qtd_v == 0 and qtd_a == 0:
+            self._mostrar_mensagem_do_modo()
+        else:
+            texto, _ = Mensagem.SELECAO_MULTIPLA.formatar(
+                qtd_v=qtd_v, qtd_a=qtd_a)
+            self.mensagem_status.emit(texto, 0)
 
     def _mensagem_do_modo(self) -> Mensagem:
         mapa = {

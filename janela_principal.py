@@ -6,8 +6,8 @@ import numpy as np
 from typing import List
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent
-from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup
+from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect
+from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen
 from PyQt6.QtSvg import QSvgRenderer
 
 
@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
+    QSplitterHandle,
     QStyle,
     QTableWidget,
     QTableWidgetItem,
@@ -66,16 +67,112 @@ SVG_ABRIR_GRAFO = "icone_abrir_grafo"
 SVG_SALVAR_GRAFO = "icone_salvar_grafo"
 
 
-def carregar_icone_app(nome: str) -> QIcon:
-    """Procura o ícone ao lado deste arquivo (e em assets/), com ou sem extensão, independentemente do diretório de onde o programa foi executado."""
-    for pasta in (PASTA_ICONES, BASE_DIR):
-        for sufixo in ("", ".svg", ".png"):
-            caminho = pasta / f"{nome}{sufixo}"
-            if caminho.is_file():
-                return QIcon(str(caminho))
-    print(
-        f"AVISO: ícone '{nome}' não encontrado em {PASTA_ICONES} nem em {BASE_DIR}")
-    return QIcon()
+class _HandlePilula(QSplitterHandle):
+    """Desenha um indicador centralizado de altura fixa (30px) no divisor."""
+
+    def __init__(self, orientation: Qt.Orientation, parent: QSplitter) -> None:
+        super().__init__(orientation, parent)
+        self._hover = False
+        self._pressionado = False
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressionado = True
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._pressionado = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        largura = self.width()
+        altura = self.height()
+        cx = largura / 2.0
+        cy = altura / 2.0
+
+        # 1. Linha divisória contínua de ponta a ponta (1px)
+        if self._pressionado:
+            cor_linha = QColor("#1d4ed8")
+            cor_grip = QColor("#ff0000")
+        elif self._hover:
+            cor_linha = QColor("#2563eb")
+            cor_grip = QColor("#000000")
+        else:
+            cor_linha = QColor("#cbd5e1")  # Cinza claro sutil (Slate 300)
+            # Cinza médio para o grip (Slate 500)
+            cor_grip = QColor("#64748b")
+
+        pen_linha = QPen(cor_linha, 2.0)
+        painter.setPen(pen_linha)
+        # painter.drawLine(int(cx), 0, int(cx), altura)
+
+        # # 2. Grip central (5 pontinhos verticais ocupando ~24px de altura)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(cor_grip)
+
+        espacamento = 8.0
+        raio_ponto = 1.8
+        for i in range(-2, 3):  # -2, -1, 0, 1, 2 (5 pontos)
+            py = cy + i * espacamento
+            painter.drawEllipse(
+                int(round(cx - raio_ponto)),
+                int(round(py - raio_ponto)),
+                int(round(raio_ponto * 2)),
+                int(round(raio_ponto * 2)),
+            )
+
+        # 2. Grip central com duas linhas paralelas (24px de altura)
+        # pen_grip = QPen(cor_grip, 1.2, Qt.PenStyle.SolidLine,
+        #                 Qt.PenCapStyle.RoundCap)
+        # painter.setPen(pen_grip)
+        # meia_altura = 12
+        # painter.drawLine(int(cx - 1.5), int(cy - meia_altura),
+        #                  int(cx - 1.5), int(cy + meia_altura))
+        # painter.drawLine(int(cx + 1.5), int(cy - meia_altura),
+        #                  int(cx + 1.5), int(cy + meia_altura))
+
+    # def paintEvent(self, event) -> None:
+    #     painter = QPainter(self)
+    #     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+    #     if self._pressionado:
+    #         cor = QColor("#1d4ed8")
+    #     elif self._hover:
+    #         cor = QColor("#2563eb")
+    #     else:
+    #         cor = QColor("#888888")
+
+    #     largura = self.width()
+    #     altura_pilula = 30
+    #     y_topo = (self.height() - altura_pilula) // 2
+
+    #     painter.setPen(Qt.PenStyle.NoPen)
+    #     painter.setBrush(cor)
+    #     painter.drawRoundedRect(
+    #         QRect(0, y_topo, largura, altura_pilula),
+    #         largura / 2.0,
+    #         largura / 2.0,
+    #     )
+
+
+class SplitterCompacto(QSplitter):
+    def createHandle(self) -> QSplitterHandle:
+        return _HandlePilula(self.orientation(), self)
 
 
 class JanelaPrincipal(QMainWindow):
@@ -116,21 +213,21 @@ class JanelaPrincipal(QMainWindow):
         self.css_modo_dividir: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #000000;  background-color: {self.cena._cor_dividir.name()};"
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.splitter.setHandleWidth(6)
-        self.splitter.setStyleSheet("""
-            QSplitter::handle:horizontal {
-                background-color: #888888;
-                border-radius: 0px;
-                margin: 200px 0px;
-            }
-            QSplitter::handle:horizontal:hover {
-                background-color: #2563eb;
-            }
-            QSplitter::handle:horizontal:pressed {
-                background-color: #1d4ed8;
-            }
-        """)
+        self.splitter = SplitterCompacto(Qt.Orientation.Horizontal, self)
+        self.splitter.setHandleWidth(10)
+        # self.splitter.setStyleSheet("""
+        #     QSplitter::handle:horizontal {
+        #         background-color: #888888;
+        #         border-radius: 0px;
+        #         margin: 200px 0px;
+        #     }
+        #     QSplitter::handle:horizontal:hover {
+        #         background-color: #2563eb;
+        #     }
+        #     QSplitter::handle:horizontal:pressed {
+        #         background-color: #1d4ed8;
+        #     }
+        # """)
         self.splitter.addWidget(self.cena)
 
         self.painel_direito = self._criar_painel_analise()
@@ -1180,3 +1277,15 @@ class JanelaPrincipal(QMainWindow):
                     item_id,
                     QAbstractItemView.ScrollHint.PositionAtCenter
                 )
+
+
+def carregar_icone_app(nome: str) -> QIcon:
+    """Procura o ícone ao lado deste arquivo (e em assets/), com ou sem extensão, independentemente do diretório de onde o programa foi executado."""
+    for pasta in (PASTA_ICONES, BASE_DIR):
+        for sufixo in ("", ".svg", ".png"):
+            caminho = pasta / f"{nome}{sufixo}"
+            if caminho.is_file():
+                return QIcon(str(caminho))
+    print(
+        f"AVISO: ícone '{nome}' não encontrado em {PASTA_ICONES} nem em {BASE_DIR}")
+    return QIcon()
