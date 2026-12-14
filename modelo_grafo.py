@@ -442,6 +442,71 @@ class ModeloGrafo:
     # 6. Encontrar caminho Hamiltoniano (Backtracking com heurística de Warnsdorff)
     # =========================================================================
 
+    def encontrar_caminho_mais_longo(grafo: nx.Graph, limite_vertices: int = 30) -> List[int]:
+        """
+        Encontra um caminho simples de comprimento máximo (em número de arestas)
+        em um grafo simples não direcionado.
+        """
+        if grafo.number_of_nodes() == 0 or grafo.number_of_edges() == 0:
+            return []
+
+        if grafo.number_of_nodes() > limite_vertices:
+            raise ValueError(
+                f"O cálculo exato do caminho mais longo é limitado a {limite_vertices} vértices."
+            )
+
+        melhor_caminho: List[int] = []
+
+        # Ordena os vértices iniciais pelos de menor grau (bons extremos de caminhos)
+        vertices_ordenados = sorted(
+            grafo.nodes(), key=lambda v: grafo.degree(v))
+
+        for inicio in vertices_ordenados:
+            componente = nx.node_connected_component(grafo, inicio)
+            max_possivel_comp = len(componente)
+
+            # Se já encontramos um caminho que visita toda esta componente, pula
+            if len(melhor_caminho) >= max_possivel_comp:
+                continue
+
+            visitados = {inicio}
+            caminho_atual = [inicio]
+
+            def dfs(atual: int) -> None:
+                nonlocal melhor_caminho
+
+                if len(caminho_atual) > len(melhor_caminho):
+                    melhor_caminho = list(caminho_atual)
+
+                # Poda: mesmo visitando todos os vértices restantes da componente, não supera o melhor
+                restantes = max_possivel_comp - len(visitados)
+                if len(caminho_atual) + restantes <= len(melhor_caminho):
+                    return
+
+                # Explora vizinhos com menos saídas livres primeiro (heurística de Warnsdorff)
+                vizinhos = [
+                    v for v in grafo.neighbors(atual) if v not in visitados
+                ]
+                vizinhos.sort(key=lambda v: sum(
+                    1 for u in grafo.neighbors(v) if u not in visitados))
+
+                for vizinho in vizinhos:
+                    visitados.add(vizinho)
+                    caminho_atual.append(vizinho)
+                    dfs(vizinho)
+                    caminho_atual.pop()
+                    visitados.remove(vizinho)
+
+                    # Se já atingiu o teto teórico do grafo inteiro, encerra cedo
+                    if len(melhor_caminho) == grafo.number_of_nodes():
+                        return
+
+            dfs(inicio)
+            if len(melhor_caminho) == grafo.number_of_nodes():
+                break
+
+        return melhor_caminho
+
     def encontrar_caminho_hamiltoniano(
         self, max_passos: int = 200_000
     ) -> Tuple[Optional[List[int]], str]:
@@ -465,8 +530,8 @@ class ModeloGrafo:
             return None, "inexistente"
 
         nos = list(self.grafo.nodes())
-        pontas = [v for v in nos if self.grafo.degree(v) == 1]
-        if len(pontas) > 2:
+        folhas = [v for v in nos if self.grafo.degree(v) == 1]
+        if len(folhas) > 2:
             return None, "inexistente"
 
         # 2. Poda de vértices de corte (articulation points):
@@ -484,7 +549,7 @@ class ModeloGrafo:
                       key=lambda v: self.grafo.degree(v))
             for u in nos
         }
-        candidatos_inicio = pontas if pontas else sorted(
+        candidatos_inicio = folhas if folhas else sorted(
             nos, key=lambda v: self.grafo.degree(v))
 
         caminho: List[int] = []
@@ -518,6 +583,17 @@ class ModeloGrafo:
             caminho = [inicio]
             visitados = {inicio}
             if _backtrack(inicio):
+                # print("caminho:", caminho)
+                # print(self.grafo.edges())
+                u, v = (min((caminho[-1], caminho[0])),
+                        max((caminho[-1], caminho[0])))
+                # print("aresta final:", u, v)
+                # print((u, v) in self.grafo.edges())
+                if (u, v) in self.grafo.edges() or (v, u) in self.grafo.edges():
+                    caminho = caminho + [caminho[0]]
+
+                # print(caminho)
+                #     return caminho, "encontrado"
                 return caminho, "encontrado"
             if abortado:
                 return None, "limite_excedido"

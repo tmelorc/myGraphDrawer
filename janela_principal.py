@@ -1,5 +1,7 @@
 # todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
 
+# todo: pensar como fazer no Hamiltoniano: se retorna sempre caminho, mesmo existindo ciclo, ou se tenta encontrar ciclo e só reotrna cmainho se não houver ciclo.
+
 import numpy as np
 from typing import List
 from pathlib import Path
@@ -52,12 +54,16 @@ LIMITE_VERTICES_MATRIZ = 60
 BASE_DIR = Path(__file__).resolve().parent
 PASTA_ICONES = BASE_DIR / "assets"
 
+SVG_MODO_SELECAO = "icone_modo_selecao"
 SVG_MODO_VERTICE = "icone_modo_vertice"
 SVG_MODO_ARESTA = "icone_modo_aresta"
 SVG_MODO_POLIGONAL = "icone_modo_poligonal"
 SVG_MODO_DIVIDIR = "icone_modo_dividir"
 SVG_MODO_SIMPLIFICAR = "icone_modo_simplificar"
 SVG_LIMPAR_DESTAQUES = "icone_limpar_destaques"
+SVG_NOVO_GRAFO = "icone_novo_grafo"
+SVG_ABRIR_GRAFO = "icone_abrir_grafo"
+SVG_SALVAR_GRAFO = "icone_salvar_grafo"
 
 
 def carregar_icone_app(nome: str) -> QIcon:
@@ -92,6 +98,9 @@ class JanelaPrincipal(QMainWindow):
 
         self.css_status_bar: str = "padding: 8px 10px; font-size: 14px; border-top: 1px solid #94a3b8; background-color: #f8fafc;"
 
+        self.css_modo_selecao: str = self.css_status_bar + \
+            f"font-weight: bold; border-radius: 5px; color: #ffffff; background-color: {self.cena._cor_selecao.name()};"
+
         self.css_modo_vertice: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #ffffff; background-color: {self.cena._cor_vertice.name()};"
 
@@ -108,6 +117,20 @@ class JanelaPrincipal(QMainWindow):
             f"font-weight: bold; border-radius: 5px; color: #000000;  background-color: {self.cena._cor_dividir.name()};"
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.splitter.setHandleWidth(6)
+        self.splitter.setStyleSheet("""
+            QSplitter::handle:horizontal {
+                background-color: #888888;
+                border-radius: 0px;
+                margin: 200px 0px;
+            }
+            QSplitter::handle:horizontal:hover {
+                background-color: #2563eb;
+            }
+            QSplitter::handle:horizontal:pressed {
+                background-color: #1d4ed8;
+            }
+        """)
         self.splitter.addWidget(self.cena)
 
         self.painel_direito = self._criar_painel_analise()
@@ -152,13 +175,17 @@ class JanelaPrincipal(QMainWindow):
 
         self.icones: dict[str, QIcon] = {
             # Arquivos e persistência
-            "novo": estilo.standardIcon(sp.SP_FileIcon),
-            "abrir": estilo.standardIcon(sp.SP_DialogOpenButton),
-            "salvar": estilo.standardIcon(sp.SP_DialogSaveButton),
+            "novo": carregar_icone_app(SVG_NOVO_GRAFO),
+            "abrir": carregar_icone_app(SVG_ABRIR_GRAFO),
+            "salvar": carregar_icone_app(SVG_SALVAR_GRAFO),
+            # "novo": estilo.standardIcon(sp.SP_FileIcon),
+            # "abrir": estilo.standardIcon(sp.SP_DialogOpenButton),
+            # "salvar": estilo.standardIcon(sp.SP_DialogSaveButton),
             "salvar_como": estilo.standardIcon(sp.SP_DialogSaveButton),
             "exportar": estilo.standardIcon(sp.SP_DriveFDIcon),
 
             # Edição e histórico
+            "modo_selecao": carregar_icone_app(SVG_MODO_SELECAO),
             "modo_vertice": carregar_icone_app(SVG_MODO_VERTICE),
             "modo_aresta": carregar_icone_app(SVG_MODO_ARESTA),
             "modo_poligonal": carregar_icone_app(SVG_MODO_POLIGONAL),
@@ -205,6 +232,8 @@ class JanelaPrincipal(QMainWindow):
             self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
 
         # Modos de edição: mutuamente exclusivos, como botões de rádio
+        self.acao_modo_selecao = QAction(
+            self.icones["modo_selecao"], "Modo Seleção", self)
         self.acao_modo_vertice = QAction(
             self.icones["modo_vertice"], "Modo Vértice", self)
         self.acao_modo_aresta = QAction(
@@ -215,6 +244,11 @@ class JanelaPrincipal(QMainWindow):
             self.icones["modo_simplificar"], "Modo Simplificar", self)
         self.acao_modo_dividir = QAction(
             self.icones["modo_dividir"], "Modo Dividir", self)
+
+        self.acao_modo_selecao.setShortcut("S")
+        self.acao_modo_selecao.setCheckable(True)
+        self.acao_modo_selecao.triggered.connect(
+            lambda: self.cena.definir_modo("selecao"))
 
         self.acao_modo_vertice.setShortcut("V")
         self.acao_modo_vertice.setCheckable(True)
@@ -232,7 +266,7 @@ class JanelaPrincipal(QMainWindow):
         self.acao_modo_poligonal.triggered.connect(
             lambda checked=False: self.cena.definir_modo("poligonal"))
 
-        self.acao_modo_simplificar.setShortcut("S")
+        self.acao_modo_simplificar.setShortcut("X")
         self.acao_modo_simplificar.setCheckable(True)
         self.acao_modo_simplificar.triggered.connect(
             lambda checked=False: self.cena.definir_modo("simplificar"))
@@ -244,6 +278,7 @@ class JanelaPrincipal(QMainWindow):
 
         self.grupo_modos = QActionGroup(self)
         self.grupo_modos.setExclusive(True)
+        self.grupo_modos.addAction(self.acao_modo_selecao)
         self.grupo_modos.addAction(self.acao_modo_vertice)
         self.grupo_modos.addAction(self.acao_modo_aresta)
         self.grupo_modos.addAction(self.acao_modo_poligonal)
@@ -265,9 +300,10 @@ class JanelaPrincipal(QMainWindow):
         # Ações do Menu Algorítmo
         self.acao_componentes = QAction("Componentes Conexas", self)
         self.acao_caminho_minimo = QAction("Caminho Mínimo...", self)
+        self.acao_caminho_maximo = QAction("Caminho Máximo", self)
         self.acao_sub_grafo_nao_planar = QAction("Não planaridade", self)
         self.acao_caminho_hamiltoniano = QAction(
-            "Caminho Hamiltoniano", self)
+            "Hamiltoniano", self)
         self.acao_pontes = QAction("Pontes", self)
         self.acao_simplificar_grafo = QAction("Simplificar Grafo", self)
         self.acao_particoes = QAction("Partições", self)
@@ -303,8 +339,15 @@ class JanelaPrincipal(QMainWindow):
         self.acao_excluir.setShortcut("Delete")
         self.acao_excluir.triggered.connect(self.cena.excluir_selecionados)
 
+        self.acao_selecionar_tudo.setShortcut("Ctrl+A")
+        self.acao_selecionar_tudo.triggered.connect(self.cena.selecionar_tudo)
+
+        # Ações de Algoritmos
         self.acao_caminho_minimo.triggered.connect(
             self.executar_caminho_minimo)
+
+        self.acao_caminho_maximo.triggered.connect(
+            self.executar_caminho_maximo)
 
         self.acao_componentes.triggered.connect(
             self.executar_componentes_conexas)
@@ -315,9 +358,6 @@ class JanelaPrincipal(QMainWindow):
         self.acao_limpar_destaques.triggered.connect(
             self.cena.limpar_destaques_algoritmos)
 
-        self.acao_selecionar_tudo.setShortcut("Ctrl+A")
-        self.acao_selecionar_tudo.triggered.connect(self.cena.selecionar_tudo)
-
         # teste de ação para destacar subgrafo não planar
         self.acao_sub_grafo_nao_planar.setShortcut("Ctrl+K")
         self.acao_sub_grafo_nao_planar.triggered.connect(
@@ -327,6 +367,7 @@ class JanelaPrincipal(QMainWindow):
         self.acao_caminho_hamiltoniano.triggered.connect(
             self.cena.destacar_caminho_hamiltoniano
         )
+
         self.acao_pontes.triggered.connect(self.executar_pontes)
 
         self.acao_arvore_geradora = QAction("Árvore(s) Geradora(s)", self)
@@ -356,6 +397,7 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addAction(self.acao_limpar_destaques)
         menu_editar.addAction(self.acao_excluir)
         menu_editar.addSeparator()
+        menu_editar.addAction(self.acao_modo_selecao)
         menu_editar.addAction(self.acao_modo_vertice)
         menu_editar.addAction(self.acao_modo_aresta)
         menu_editar.addAction(self.acao_modo_poligonal)
@@ -366,6 +408,7 @@ class JanelaPrincipal(QMainWindow):
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_arvore_geradora)
         menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
+        menu_algoritmos.addAction(self.acao_caminho_maximo)
         menu_algoritmos.addAction(self.acao_caminho_minimo)
         menu_algoritmos.addAction(self.acao_componentes)
         menu_algoritmos.addAction(self.acao_particoes)
@@ -407,6 +450,7 @@ class JanelaPrincipal(QMainWindow):
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
 
+        toolbar.addAction(self.acao_modo_selecao)
         toolbar.addAction(self.acao_modo_vertice)
         toolbar.addAction(self.acao_modo_aresta)
         toolbar.addAction(self.acao_modo_poligonal)
@@ -631,33 +675,6 @@ class JanelaPrincipal(QMainWindow):
         n = len(nos)
         self._nos_matriz = nos  # Guarda o mapeamento índice da linha/coluna -> ID real do vértice
 
-        # # self.tabela_adjacencia.blockSignals(True)
-        # try:
-        #     self.tabela_adjacencia.setRowCount(n)
-        #     self.tabela_adjacencia.setColumnCount(n)
-
-        #     labels = [str(v) for v in nos]
-        #     self.tabela_adjacencia.setHorizontalHeaderLabels(labels)
-        #     self.tabela_adjacencia.setVerticalHeaderLabels(labels)
-
-        #     for i, u in enumerate(nos):
-        #         for j, v in enumerate(nos):
-        #             valor = "1" if self.modelo.grafo.has_edge(u, v) else "0"
-        #             item = QTableWidgetItem(valor)
-        #             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        #             if i == j:
-        #                 # Diagonal principal não é editável em grafo simples
-        #                 item.setFlags(item.flags() & ~
-        #                               Qt.ItemFlag.ItemIsEditable)
-        #             else:
-        #                 item.setFlags(
-        #                     item.flags() | Qt.ItemFlag.ItemIsEditable)
-
-        #             self.tabela_adjacencia.setItem(i, j, item)
-        # finally:
-        #     self.tabela_adjacencia.blockSignals(False)
-
     def _copiar_matriz_clipboard(self) -> None:
         linhas = self.tabela_matriz.rowCount()
         colunas = self.tabela_matriz.columnCount()
@@ -817,6 +834,36 @@ class JanelaPrincipal(QMainWindow):
                 f"Caminho mínimo ({u} até {v}): {seq_str} (comprimento: {len(caminho) - 1})"
             )
 
+    def executar_caminho_maximo(self) -> None:
+        grafo = self.cena.modelo.grafo
+        if grafo.number_of_nodes() == 0:
+            self.statusBar().showMessage("O grafo está vazio.", 4000)
+            return
+
+        if grafo.number_of_edges() == 0:
+            self.statusBar().showMessage(
+                "Não há arestas no grafo (comprimento máximo = 0).", 4000
+            )
+            return
+
+        try:
+            caminho = ModeloGrafo.encontrar_caminho_mais_longo(grafo)
+        except ValueError as erro:
+            self.statusBar().showMessage(str(erro), 5000)
+            return
+
+        if len(caminho) < 2:
+            self.statusBar().showMessage("Nenhum caminho encontrado.", 4000)
+            return
+
+        self.cena.destacar_caminho_maximo(caminho)
+
+        sequencia = " → ".join(str(v) for v in caminho)
+        comprimento = len(caminho)
+        self.statusBar().showMessage(
+            f"Caminho máximo ({comprimento-1} arestas): {sequencia}", 8000
+        )
+
     def executar_componentes_conexas(self) -> None:
         componentes = self.modelo.obter_componentes_conexas()
         if not componentes:
@@ -845,7 +892,7 @@ class JanelaPrincipal(QMainWindow):
             return
         self.cena.destacar_arvore_geradora(arvore)
         self.statusBar().showMessage(
-            f"Árvore(s) geradora(s) destacada(s)."
+            f"(Uma) Árvore geradora destacada."
         )
 
     def simplificar_grafo(self) -> None:
@@ -1044,7 +1091,12 @@ class JanelaPrincipal(QMainWindow):
         o grupo exclusivo desmarca a outra ação sozinho.
         A mensagem principal da barra de status já é definida pelo canvas.
         """
-        if modo == "aresta":
+
+        if modo == "selecao":
+            self.acao_modo_selecao.setChecked(True)
+            self.label_modo.setText(" MODO: SELEÇÃO ")
+            self.label_modo.setStyleSheet(self.css_modo_selecao)
+        elif modo == "aresta":
             self.acao_modo_aresta.setChecked(True)
             self.label_modo.setText(" MODO: ARESTA ")
             self.label_modo.setStyleSheet(self.css_modo_aresta)
@@ -1069,9 +1121,6 @@ class JanelaPrincipal(QMainWindow):
         self.cena.setFocus()
 
         return
-
-    # def _exibir_mensagem_status(self, texto: str) -> None:
-    #     self.statusBar().showMessage(texto)
 
     def mostrar_sobre(self) -> None:
         DialogoSobre(self).exec()

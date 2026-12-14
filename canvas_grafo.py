@@ -2,13 +2,11 @@
 # todo: se aresta está selecionada, ao destacar como adjacente em um vértice, colorir a aresta selecionada como as demais adjacentes, voltando à cor de seleção após tirar o mouse do vértice.
 # todo: manter o destaque do subgrafo K_{3,3} ou k_5 quando deletar algo.
 # todo: raise nas arestas destacadas em algoritmos
-# todo: pensar o que fazer com a moldura no canvas
-# todo: no modo aresta, se o 1o clique foi no vazio, ao apertar esc, quero cancelar a criação da aresta e deletar o vértice que foi criado
 
 import math
 import networkx as nx
 from typing import Dict, List, Optional, Set, Tuple
-from PyQt6.QtCore import Qt, pyqtSignal, QEasingCurve, QVariantAnimation
+from PyQt6.QtCore import Qt, QPointF, pyqtSignal, QEasingCurve, QVariantAnimation
 from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
@@ -40,7 +38,7 @@ class CanvasGrafo(QWidget):
 
         # Estado de interação
         self._modo = "vertice"
-        self.modo_vertice: bool = True
+        self.modo_selecao: bool = False
         self.modo_aresta: bool = False
         self.modo_poligonal: bool = False
         self.modo_simplificar: bool = False
@@ -55,6 +53,8 @@ class CanvasGrafo(QWidget):
         self._arestas_selecionadas: Set[Tuple[int, int]] = set()
         self._origem_aresta: Optional[int] = None
 
+        self._ultima_pos_mouse: QPointF | None = None
+
         # Estado do modo poligonal
         self._ultimo_vertice_poligonal: Optional[int] = None
         self._pos_mouse_poligonal: Optional[Tuple[float, float]] = None
@@ -62,9 +62,13 @@ class CanvasGrafo(QWidget):
         # Estado de seleção em algoritmo
         self._arestas_selecionadas_alg: Set[Tuple[int, int]] = set()
 
-        # Controle de arraste
+        # Controle de arraste e clique
+        self._arrastando_selecao: bool = False
         self._arrastando_vertice: Optional[int] = None
-        self._arrastando_aresta: Optional[Tuple[int, int]] = None
+        self._vertice_ja_estava_selecionado: bool = False
+        self._houve_arraste: bool = False
+        self._clique_inicial_x: float = 0.0
+        self._clique_inicial_y: float = 0.0
         self._ultimo_x: float = 0.0
         self._ultimo_y: float = 0.0
 
@@ -74,6 +78,9 @@ class CanvasGrafo(QWidget):
 
         # Recursos gráficos pré-alocados: cores, linhas, fontes
         self._cor_fundo = QColor("#ffffff")
+
+        # Seleção - Ciano
+        self._cor_selecao = QColor("#0284c7")
 
         # Vértices - Azul
         self._cor_vertice = QColor("#2563eb")
@@ -105,6 +112,8 @@ class CanvasGrafo(QWidget):
 
         # Outros
         self._cor_off = QColor("#e2e8f0")
+        self._cor_vertice_off = QColor("#CBD5E1")
+        self._cor_aresta_off = QColor("#E2E8F0")
         self._cor_origem_aresta = QColor("#be123c")
 
         # precisa deletar essa e reescrever
@@ -124,6 +133,7 @@ class CanvasGrafo(QWidget):
 
         self._cores_textos_alg: dict[int, QColor] = {}
 
+        # Estilo de traços
         self._pen_aresta = QPen(
             self._cor_aresta, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
         self._pen_aresta_hover = QPen(
@@ -153,19 +163,23 @@ class CanvasGrafo(QWidget):
         self._ultimo_x: float = 0.0
         self._ultimo_y: float = 0.0
 
+    def _normalizar_aresta(self, u: int, v: int) -> tuple[int, int]:
+        return (u, v) if u < v else (v, u)
+
     # =================================================================
     # 1. CONTROLE DE MODOS E SELEÇÃO
     # =================================================================
 
     def definir_modo(self, modo: str) -> None:
         """Define o modo de interação do canvas ('vertice' ou 'aresta' ou 'poligonal' ou 'simplificar' ou 'dividir')."""
-        if modo not in ("vertice", "aresta", "poligonal", "simplificar", "dividir"):
+        if modo not in ("selecao", "vertice", "aresta", "poligonal", "simplificar", "dividir"):
             raise ValueError(f"Modo inválido: {modo}")
 
         if self._modo == modo:
             return
 
         self._modo = modo
+        self.modo_selecao = (modo == "selecao")
         self.modo_vertice = (modo == "vertice")
         self.modo_aresta = (modo == "aresta")
         self.modo_poligonal = (modo == "poligonal")
@@ -347,6 +361,25 @@ class CanvasGrafo(QWidget):
         self._cores_arestas_alg.clear()
         self.update()
 
+    def destacar_arestas_on_off(self, arestas: List[Tuple[int, int]]) -> None:
+        self.limpar_selecao()
+        self.limpar_destaques_algoritmos()
+
+        # desligar tudo
+        for u, v in self.modelo.grafo.edges():
+            self._cores_arestas_alg[(min(u, v), max(u, v))
+                                    ] = self._cor_aresta_off
+            self._cores_vertices_alg[u] = self._cor_vertice_off
+            self._cores_vertices_alg[v] = self._cor_vertice_off
+
+        # destaca somente o desejado
+        for u, v in self.modelo.grafo.edges():
+            if (u, v) in arestas or (v, u) in arestas:
+                self._cores_arestas_alg[(
+                    min(u, v), max(u, v))] = self._cor_aresta_alg
+                self._cores_vertices_alg[u] = self._cor_vertice_alg
+                self._cores_vertices_alg[v] = self._cor_vertice_alg
+
     def destacar_particoes(self, particao_a: List[int], particao_b: List[int]) -> None:
         """Pinta os vértices de cada partição com cores distintas."""
         self.limpar_destaques_algoritmos()
@@ -363,13 +396,17 @@ class CanvasGrafo(QWidget):
         self.update()
 
     def destacar_caminho_minimo(self, caminho: List[int]) -> None:
-        self.limpar_destaques_algoritmos()
-        cor = QColor("#00aa55")
-        for vid in caminho:
-            self._cores_vertices_alg[vid] = cor
-        for i in range(len(caminho) - 1):
-            u, v = caminho[i], caminho[i + 1]
-            self._cores_arestas_alg[(min(u, v), max(u, v))] = cor
+        arestas_caminho = [
+            (caminho[i], caminho[i + 1]) for i in range(len(caminho) - 1)
+        ]
+        self.destacar_arestas_on_off(arestas_caminho)
+        self.update()
+
+    def destacar_caminho_maximo(self, caminho: List[int]) -> None:
+        arestas_caminho = [
+            (caminho[i], caminho[i + 1]) for i in range(len(caminho) - 1)
+        ]
+        self.destacar_arestas_on_off(arestas_caminho)
         self.update()
 
     def destacar_componentes_conexas(self, componentes: List[List[int]]) -> None:
@@ -397,21 +434,11 @@ class CanvasGrafo(QWidget):
         self.update()
 
     def destacar_arvore_geradora(self, arvore: List[Tuple[int, int]]) -> None:
-        self.limpar_destaques_algoritmos()
-        self.limpar_selecao()
-        for u, v in self.modelo.grafo.edges():
-            if (min(u, v), max(u, v)) not in arvore:
-                self._cores_arestas_alg[(min(u, v), max(u, v))] = QColor(
-                    "#cccccc")  # Cor cinza para arestas não na árvore
-            else:
-                self._cores_arestas_alg[(
-                    min(u, v), max(u, v))] = QColor("#00aa55")
+        self.destacar_arestas_on_off(arvore)
         self.update()
 
     def destacar_caminho_hamiltoniano(self) -> None:
         """Busca e destaca visualmente um Caminho Hamiltoniano no grafo atual."""
-        self.limpar_destaques_algoritmos()
-        self.limpar_selecao()
 
         caminho, status = self.modelo.encontrar_caminho_hamiltoniano()
 
@@ -433,24 +460,38 @@ class CanvasGrafo(QWidget):
             self.update()
             return
 
-        self._vertices_destacados = set(caminho)
-        self._arestas_destacadas = {
-            (min(caminho[i], caminho[i + 1]), max(caminho[i], caminho[i + 1]))
-            for i in range(len(caminho) - 1)
-        }
+        # Se existe caminho Hamiltoniano
+        # print(caminho)
+        # u, v = (min((caminho[-1], caminho[0])),
+        #         max((caminho[-1], caminho[0])))
+        # print("aresta final:", u, v)
+        # print((u, v) in self.modelo.grafo.edges())
+        # print((v, u) in self.modelo.grafo.edges())
 
-        # self._arestas_selecionadas_alg = self._arestas_destacadas
+        arestas = [(caminho[i], caminho[i+1]) for i in range(len(caminho)-1)]
+        # print(arestas)
+        # arestas = arestas + [(0, 1)]
+        # print(arestas)
+        self.destacar_arestas_on_off(arestas)
+        self.update()
 
+        # self._vertices_destacados = set(caminho)
+        # self._arestas_destacadas = {
+        #     (min(caminho[i], caminho[i + 1]), max(caminho[i], caminho[i + 1]))
+        #     for i in range(len(caminho) - 1)
+        # }
+
+        tmp_str = "Ciclo" if caminho[0] == caminho[-1] else "Caminho"
         sequencia_str = " → ".join(map(str, caminho))
-        self.mensagem_status.emit(f"Caminho Hamiltoniano: {sequencia_str}", 0)
-        # cor = self._cor_selecionado
+        self.mensagem_status.emit(
+            f"{tmp_str} Hamiltoniano: {sequencia_str}", 0)
 
-        for u, v in self.modelo.grafo.edges():
-            if (min(u, v), max(u, v)) not in self._arestas_destacadas:
-                self._cores_arestas_alg[(min(u, v), max(u, v))] = self._cor_off
-            else:
-                self._cores_arestas_alg[(
-                    min(u, v), max(u, v))] = QColor("#00aa55")
+        # for u, v in self.modelo.grafo.edges():
+        #     if (min(u, v), max(u, v)) not in self._arestas_destacadas:
+        #         self._cores_arestas_alg[(min(u, v), max(u, v))] = self._cor_off
+        #     else:
+        #         self._cores_arestas_alg[(
+        #             min(u, v), max(u, v))] = QColor("#00aa55")
 
         # for vid in caminho:
         #     self._cores_vertices_alg[vid] = cor
@@ -458,10 +499,9 @@ class CanvasGrafo(QWidget):
         #     u, v = caminho[i], caminho[i + 1]
         #     self._cores_arestas_alg[(min(u, v), max(u, v))
         #                             ] = cor
-        self.update()
 
     def destacar_subgrafo_nao_planar(self) -> None:
-        """Destaca em verde as arestas do subgrafo de Kuratowski (se não planar)."""
+        """Destaca as arestas do subgrafo de Kuratowski (se não planar)."""
 
         arestas_kuratowski = getattr(self.modelo, "sub_grafo_nao_planar", None)
 
@@ -470,35 +510,11 @@ class CanvasGrafo(QWidget):
                 "O grafo atual é planar (nenhum subgrafo de Kuratowski).", 3000)
             return
 
-        self.limpar_destaques_algoritmos()
-        self.limpar_selecao()
-
-        # cor_vermelha = getattr(self, "_cor_kuratowski", QColor("#e53935"))
-
-        # desligar todos os vértices e arestas
-        for u, v in self.modelo.grafo.edges():
-            self._cores_arestas_alg[(min(u, v), max(u, v))] = self._cor_off
-            self._cores_vertices_alg[u] = self._cor_off
-            self._cores_vertices_alg[v] = self._cor_off
-            self._cores_textos_alg[u] = self._cor_texto_vertice_off
-            self._cores_textos_alg[v] = self._cor_texto_vertice_off
-
-        # ligar apenas se estiver no kuratowski
-        for u, v in self.modelo.grafo.edges():
-            if (u, v) in arestas_kuratowski or (v, u) in arestas_kuratowski:
-                self._cores_arestas_alg[(min(u, v), max(u, v))
-                                        ] = self._cor_kuratowski
-                self._cores_vertices_alg[u] = self._cor_vertice_alg
-                self._cores_vertices_alg[v] = self._cor_vertice_alg
-                self._cores_textos_alg[u] = self._cor_texto_vertice_subgrafo
-                self._cores_textos_alg[v] = self._cor_texto_vertice_subgrafo
+        self.destacar_arestas_on_off(arestas_kuratowski)
+        self.update()
 
         self.mensagem_status.emit(
             f"Subgrafo não planar destacado: {self.modelo.kuratowski}", 5000)
-
-        # todo: retomar a mensagem do modo, sem sobrescrever
-
-        self.update()
 
     # =================================================================
     # 4. DETECÇÃO GEOMÉTRICA
@@ -675,6 +691,60 @@ class CanvasGrafo(QWidget):
         y = float(event.position().y())
         vertice_clicado = self._obter_vertice_em(x, y)
         aresta_clicada = self._obter_aresta_em(x, y)
+
+        if event.button() == Qt.MouseButton.LeftButton and self._modo == "selecao":
+            pos = event.position()
+            shift_pressionado = bool(
+                event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+
+            # 1. Verifica primeiro se clicou em algum vértice (prioridade sobre aresta)
+            vertice_clicado = self._obter_vertice_em(x, y)
+
+            if vertice_clicado is not None:
+                if shift_pressionado:
+                    if vertice_clicado in self._vertices_selecionados:
+                        self._vertices_selecionados.remove(vertice_clicado)
+                    else:
+                        self._vertices_selecionados.add(vertice_clicado)
+                else:
+                    # Se clicou em um vértice que JÁ faz parte de uma seleção múltipla,
+                    # não limpa ainda — permite arrastar o grupo inteiro!
+                    if vertice_clicado not in self._vertices_selecionados:
+                        self._vertices_selecionados = {vertice_clicado}
+                        self._arestas_selecionadas.clear()
+
+                self._arrastando_selecao = True
+                self._ultima_pos_mouse = pos
+                # Emite sinal para atualizar painel de propriedades/status
+                self.grafo_alterado.emit()
+                self.update()
+                return
+
+            # 2. Se não clicou em vértice, verifica se clicou em alguma aresta
+            aresta_clicada = self._obter_aresta_em(x, y)
+
+            if aresta_clicada is not None:
+                chave = self._normalizar_aresta(*aresta_clicada)
+                if shift_pressionado:
+                    if chave in self._arestas_selecionadas:
+                        self._arestas_selecionadas.remove(chave)
+                    else:
+                        self._arestas_selecionadas.add(chave)
+                else:
+                    self._vertices_selecionados.clear()
+                    self._arestas_selecionadas = {chave}
+
+                self.grafo_alterado.emit()
+                self.update()
+                return
+
+            # 3. Clicou no espaço vazio: limpa a seleção (a menos que Shift esteja segurado)
+            if not shift_pressionado:
+                self._vertices_selecionados.clear()
+                self._arestas_selecionadas.clear()
+                self.grafo_alterado.emit()
+                self.update()
+            return
 
         if self.modo_aresta:
             if self._origem_aresta is None:
@@ -877,6 +947,26 @@ class CanvasGrafo(QWidget):
         x = float(event.position().x())
         y = float(event.position().y())
 
+        # todo: arrumar para não mover antes de 3px
+        if not self._houve_arraste and math.hypot(x - self._clique_inicial_x, y - self._clique_inicial_y) > 3.0:
+            self._houve_arraste = True
+
+        if self._modo == "selecao" and self._arrastando_selecao and self._ultima_pos_mouse is not None:
+            pos_atual = event.position()
+            dx = pos_atual.x() - self._ultima_pos_mouse.x()
+            dy = pos_atual.y() - self._ultima_pos_mouse.y()
+
+            # Só considera arraste se o mouse deslocou pelo menos 3 pixels
+
+            for v in self._vertices_selecionados:
+                # Ajuste conforme a estrutura onde você guarda as coordenadas (x, y) dos vértices
+                x_ant, y_ant = self.modelo.posicoes[v]
+                self.modelo.posicoes[v] = (x_ant + dx, y_ant + dy)
+
+            self._ultima_pos_mouse = pos_atual
+            self.update()
+            return
+
         if self._arrastando_vertice is not None:
             # Só considera arraste se o mouse deslocou pelo menos 3 pixels
             if not self._houve_arraste and math.hypot(x - self._clique_inicial_x, y - self._clique_inicial_y) > 3.0:
@@ -926,6 +1016,12 @@ class CanvasGrafo(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+
+        if event.button() == Qt.MouseButton.LeftButton and self._arrastando_selecao:
+            self._arrastando_selecao = False
+            self._ultima_pos_mouse = None
+            return
+
         if event.button() == Qt.MouseButton.LeftButton:
             # Se clicou em um vértice que já estava selecionado e não arrastou, tira a seleção
             if (
@@ -958,6 +1054,7 @@ class CanvasGrafo(QWidget):
 
     def _mensagem_do_modo(self) -> Mensagem:
         mapa = {
+            "selecao": Mensagem.MODO_SELECAO,
             "vertice": Mensagem.MODO_VERTICE,
             "aresta": Mensagem.MODO_ARESTA,
             "poligonal": Mensagem.MODO_POLIGONAL,

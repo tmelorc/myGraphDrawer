@@ -10,6 +10,9 @@ class Mensagem(Enum):
 
     # Mensagens fixas: (texto, duracao_ms)
 
+    MODO_SELECAO = (
+        "Clique para selecionar vértices/arestas; segure Shift para adicionar ou remover da seleção", 0)
+
     MODO_VERTICE = (
         "Clique para adicionar vértices | Arraste vértices/arestas | DEL: excluir selecionados | ESC: limpar seleção", 0)
 
