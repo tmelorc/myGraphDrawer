@@ -268,11 +268,14 @@ class CanvasGrafo(QWidget):
         aresta_norm = (min(u, v), max(u, v))
         if self._aresta_hover in ((u, v), (v, u), aresta_norm):
             return 3  # Topo absoluto entre as arestas
-        if aresta_norm in self._arestas_selecionadas_alg:
-            return 2  # Acima das normais e de algoritmos
+        cor_alg = self._cores_arestas_alg.get(aresta_norm)
+        if aresta_norm in self._arestas_selecionadas_alg or (
+            cor_alg is not None and cor_alg != self._cor_aresta_off
+        ):
+            return 2  # Acima das arestas normais e apagadas
         if aresta_norm in self._arestas_selecionadas:
             return 1  # Acima das normais
-        return 0      # Ordem padrão (inserção no NetworkX)
+        return 0      # Ordem padrão (e arestas "off")
 
     # =================================================================
     # 2. OPERAÇÕES NO GRAFO
@@ -390,20 +393,31 @@ class CanvasGrafo(QWidget):
         self.limpar_selecao()
         self.limpar_destaques_algoritmos()
 
-        # desligar tudo
-        for u, v in self.modelo.grafo.edges():
-            self._cores_arestas_alg[(min(u, v), max(u, v))
-                                    ] = self._cor_aresta_off
-            self._cores_vertices_alg[u] = self._cor_vertice_off
-            self._cores_vertices_alg[v] = self._cor_vertice_off
+        arestas_norm = {(min(u, v), max(u, v)) for u, v in arestas}
 
-        # destaca somente o desejado
+        # 1. Apaga todos os vértices (inclusive isolados) e todas as arestas
+        for vid in self.modelo.grafo.nodes():
+            self._cores_vertices_alg[vid] = self._cor_vertice_off
+
         for u, v in self.modelo.grafo.edges():
-            if (u, v) in arestas or (v, u) in arestas:
-                self._cores_arestas_alg[(
-                    min(u, v), max(u, v))] = self._cor_aresta_alg
+            chave = (min(u, v), max(u, v))
+            if chave in arestas_norm:
+                self._cores_arestas_alg[chave] = self._cor_aresta_alg
                 self._cores_vertices_alg[u] = self._cor_vertice_alg
                 self._cores_vertices_alg[v] = self._cor_vertice_alg
+            else:
+                self._cores_arestas_alg[chave] = self._cor_aresta_off
+
+        # # destaca somente o desejado
+        # # self.modelo.grafo.add_edges_from(arestas)
+        # for u, v in self.modelo.grafo.edges():
+        #     if (u, v) in arestas or (v, u) in arestas:
+        #         self._cores_arestas_alg[(
+        #             min(u, v), max(u, v))] = self._cor_aresta_alg
+        #         self._cores_vertices_alg[u] = self._cor_vertice_alg
+        #         self._cores_vertices_alg[v] = self._cor_vertice_alg
+
+        self.update()
 
     def destacar_particoes(self, particao_a: List[int], particao_b: List[int]) -> None:
         """Pinta os vértices de cada partição com cores distintas."""
@@ -453,10 +467,7 @@ class CanvasGrafo(QWidget):
         self.update()
 
     def destacar_pontes(self, pontes: List[Tuple[int, int]]) -> None:
-        self.limpar_destaques_algoritmos()
-        cor = QColor("#d6006f")
-        for u, v in pontes:
-            self._cores_arestas_alg[(min(u, v), max(u, v))] = cor
+        self.destacar_arestas_on_off(pontes)
         self.update()
 
     def destacar_arvore_geradora(self, arvore: List[Tuple[int, int]]) -> None:

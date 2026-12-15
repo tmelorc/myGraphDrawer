@@ -518,6 +518,11 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addSeparator()
         menu_editar.addAction(self.acao_grade)
 
+        # MENU Grafos
+        self.gerenciador_grafos = GerenciadorGrafosPredefinidos(
+            self, self.cena)
+        self.gerenciador_grafos.instalar_no_menubar(barra_menu)
+
         # MENU Algoritmos
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_arvore_geradora)
@@ -527,11 +532,6 @@ class JanelaPrincipal(QMainWindow):
         menu_algoritmos.addAction(self.acao_componentes)
         menu_algoritmos.addAction(self.acao_particoes)
         menu_algoritmos.addAction(self.acao_pontes)
-
-        # MENU Grafos
-        self.gerenciador_grafos = GerenciadorGrafosPredefinidos(
-            self, self.cena)
-        self.gerenciador_grafos.instalar_no_menubar(barra_menu)
 
         # MENU Layout
         menu_layout = QMenu("&Layout", self)
