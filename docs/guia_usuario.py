@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import List, Tuple
 
 from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     # QDialog,
     QHBoxLayout,
@@ -38,6 +38,9 @@ class DialogoGuiaUsuario(QWidget):
         self.resize(920, 620)
         self.setMinimumSize(680, 440)
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+
+        atalho_fechar = QShortcut(QKeySequence("Escape"), self)
+        atalho_fechar.activated.connect(self.close)
 
         self._montar_interface()
         if self.lista_secoes.count() > 0:
@@ -86,6 +89,11 @@ class DialogoGuiaUsuario(QWidget):
         # Painel direito: visualizador HTML
         self.visor_html = QTextBrowser(splitter)
         self.visor_html.setOpenExternalLinks(True)
+        self.visor_html.setReadOnly(True)
+        self.visor_html.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction
+        )
+        self.visor_html.viewport().setCursor(Qt.CursorShape.IBeamCursor)
         self.visor_html.setStyleSheet("""
             QTextBrowser {
                 background-color: #ffffff;
@@ -133,4 +141,5 @@ class DialogoGuiaUsuario(QWidget):
             return
 
         self.visor_html.setSource(QUrl.fromLocalFile(str(caminho)))
+        self.visor_html.viewport().setCursor(Qt.CursorShape.IBeamCursor)
         self.visor_html.verticalScrollBar().setValue(0)

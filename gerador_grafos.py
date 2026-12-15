@@ -56,17 +56,20 @@ def _gerar_aleatorio_n(parent: QWidget):
         parent, "Grafo Aleatório", "Número de vértices (n):", 10, 1, 30, 1)
     if not ok:
         return None
-    # n = np.random.randint(2, MAX_ORDER_RANDOM_GRAPH + 1)
     g = nx.random_geometric_graph(n, radius=0.5)
     pos = nx.get_node_attributes(g, "pos")
-    # g = nx.random_clustered_graph(n)
-    # pos = nx.circular_layout(g)
     return g, pos
 
 
 @registrar_grafo("Aleatório d-regular...")
 def _gerar_aleatorio_regular(parent: QWidget):
-    return None
+    d, ok = QInputDialog.getInt(
+        parent, "Grafo d-regular", "Grau (d):", 10, 1, 20, 1)
+    if not d:
+        return None
+    g = nx.random_regular_graph(d, 20)
+    pos = nx.spring_layout(g)
+    return g, pos
 
 
 @registrar_grafo("Árvore")
@@ -125,10 +128,10 @@ def _gerar_roda(parent: QWidget):
     return g, pos
 
 
-@registrar_grafo("Estrela (S_k)...")
+@registrar_grafo("Estrela (S_n)...")
 def _gerar_estrela(parent: QWidget):
     k, ok = QInputDialog.getInt(
-        parent, "Grafo Estrela", "Número de folhas (k):", 6, 2, 35, 1)
+        parent, "Grafo Estrela", "Número de folhas (n):", 6, 2, 35, 1)
     if not ok:
         return None
     g = nx.star_graph(k)
@@ -230,8 +233,6 @@ def _gerar_karate(parent: QWidget):
 @registrar_grafo("Tetraedro", separador_antes=True)
 def _gerar_tetraedro(parent: QWidget):
     g = nx.tetrahedral_graph()
-    # Projeção planar clássica: 1 vértice central (0) e triângulo externo (1, 2, 3)
-    # pos = nx.shell_layout(g, nlist=[[0], [1, 2, 3]])
     pos = nx.spring_layout(g)
     return g, pos
 
@@ -239,7 +240,6 @@ def _gerar_tetraedro(parent: QWidget):
 @registrar_grafo("Octaedro")
 def _gerar_octaedro(parent: QWidget):
     g = nx.octahedral_graph()
-    # Projeção planar clássica: 1 vértice central (0) e triângulo externo (1, 2, 3)
     pos = nx.spring_layout(g)
     return g, pos
 

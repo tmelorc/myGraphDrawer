@@ -2,6 +2,9 @@
 
 # todo: pensar como fazer no Hamiltoniano: se retorna sempre caminho, mesmo existindo ciclo, ou se tenta encontrar ciclo e só reotrna cmainho se não houver ciclo.
 
+# todo: modo simplificar: cursor borracha
+# todo: modo dividir: cursor tesoura
+
 import numpy as np
 from typing import List
 from pathlib import Path
@@ -65,6 +68,7 @@ SVG_LIMPAR_DESTAQUES = "icone_limpar_destaques"
 SVG_NOVO_GRAFO = "icone_novo_grafo"
 SVG_ABRIR_GRAFO = "icone_abrir_grafo"
 SVG_SALVAR_GRAFO = "icone_salvar_grafo"
+SVG_GRADE = "icone_grade"
 
 
 class _HandlePilula(QSplitterHandle):
@@ -296,6 +300,7 @@ class JanelaPrincipal(QMainWindow):
             "aplicar": estilo.standardIcon(sp.SP_DialogApplyButton),
             "cancelar": estilo.standardIcon(sp.SP_DialogCancelButton),
             "excluir": estilo.standardIcon(sp.SP_DialogDiscardButton),
+            "grade": carregar_icone_app(SVG_GRADE),
 
             # Algoritmos, visualização e diagnóstico
             "executar": estilo.standardIcon(sp.SP_MediaPlay),
@@ -372,6 +377,16 @@ class JanelaPrincipal(QMainWindow):
         self.acao_modo_dividir.setCheckable(True)
         self.acao_modo_dividir.triggered.connect(
             lambda checked=False: self.cena.definir_modo("dividir"))
+
+        self.acao_grade = QAction(self.icones["grade"], "Exibir &Grade", self)
+        self.acao_grade.setCheckable(True)
+        self.acao_grade.setChecked(False)
+        self.acao_grade.setShortcut("Ctrl+G")
+        self.acao_grade.setToolTip(
+            "Exibir/ocultar a grade (Ctrl+G)")
+        self.acao_grade.toggled.connect(
+            self.cena.alternar_grade)
+        self.addAction(self.acao_grade)
 
         self.grupo_modos = QActionGroup(self)
         self.grupo_modos.setExclusive(True)
@@ -500,6 +515,8 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addAction(self.acao_modo_poligonal)
         menu_editar.addAction(self.acao_modo_simplificar)
         menu_editar.addAction(self.acao_modo_dividir)
+        menu_editar.addSeparator()
+        menu_editar.addAction(self.acao_grade)
 
         # MENU Algoritmos
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
@@ -554,8 +571,8 @@ class JanelaPrincipal(QMainWindow):
         toolbar.addAction(self.acao_modo_simplificar)
         toolbar.addAction(self.acao_modo_dividir)
         toolbar.addSeparator()
-        # toolbar.addAction(self.acao_excluir)
         toolbar.addAction(self.acao_limpar_destaques)
+        toolbar.addAction(self.acao_grade)
         espacador = QWidget()
         espacador.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
