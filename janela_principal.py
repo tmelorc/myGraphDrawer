@@ -1,11 +1,8 @@
-# todo: guardar Path(caminho_arquivo).parent em um atributo self._ultimo_diretorio para que os próximos diálogos já abram na mesma pasta de trabalho dele
-
-# todo: pensar como fazer no Hamiltoniano: se retorna sempre caminho, mesmo existindo ciclo, ou se tenta encontrar ciclo e só reotrna cmainho se não houver ciclo.
-
 # todo: modo simplificar: cursor borracha
 # todo: modo dividir: cursor tesoura
 
 import numpy as np
+import sys
 from typing import List
 from pathlib import Path
 
@@ -51,6 +48,15 @@ from layouts import LAYOUTS
 from sobre import DialogoSobre, info_app
 from docs.guia_usuario import DialogoGuiaUsuario
 from mensagens import conectar_status_bar, Mensagem, notificar, notificar_sequencia, definir_mensagem_principal
+
+if getattr(sys, "frozen", False):
+    # Pasta onde o PyInstaller extrai/guarda os recursos embutidos (assets/)
+    BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(
+        sys.executable).resolve().parent))
+else:
+    BASE_DIR = Path(__file__).resolve().parent
+
+PASTA_ICONES = BASE_DIR / "assets"
 
 
 LIMITE_VERTICES_MATRIZ = 60
@@ -196,6 +202,7 @@ class JanelaPrincipal(QMainWindow):
         self.cena = CanvasGrafo(self.modelo, self)
 
         self._arquivo_atual: str = ""
+        self._ultimo_diretorio: Path = Path.cwd()
 
         self.css_status_bar: str = "padding: 8px 10px; font-size: 14px; border-top: 1px solid #94a3b8; background-color: #f8fafc;"
 
@@ -414,8 +421,8 @@ class JanelaPrincipal(QMainWindow):
         self.acao_caminho_minimo = QAction("Caminho Mínimo...", self)
         self.acao_caminho_maximo = QAction("Caminho Máximo", self)
         self.acao_sub_grafo_nao_planar = QAction("Não planaridade", self)
-        self.acao_caminho_hamiltoniano = QAction(
-            "Hamiltoniano", self)
+        self.acao_ciclo_hamiltoniano = QAction("Ciclo Hamiltoniano", self)
+        self.acao_caminho_hamiltoniano = QAction("Caminho Hamiltoniano", self)
         self.acao_pontes = QAction("Pontes", self)
         self.acao_simplificar_grafo = QAction("Simplificar Grafo", self)
         self.acao_particoes = QAction("Partições", self)
@@ -470,12 +477,15 @@ class JanelaPrincipal(QMainWindow):
         self.acao_limpar_destaques.triggered.connect(
             self.cena.limpar_destaques_algoritmos)
 
-        # teste de ação para destacar subgrafo não planar
         self.acao_sub_grafo_nao_planar.setShortcut("Ctrl+K")
         self.acao_sub_grafo_nao_planar.triggered.connect(
             self.cena.destacar_subgrafo_nao_planar)
         self.addAction(self.acao_sub_grafo_nao_planar)
 
+        self.acao_ciclo_hamiltoniano.triggered.connect(
+            self.cena.destacar_ciclo_hamiltoniano
+
+        )
         self.acao_caminho_hamiltoniano.triggered.connect(
             self.cena.destacar_caminho_hamiltoniano
         )
@@ -527,6 +537,7 @@ class JanelaPrincipal(QMainWindow):
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_arvore_geradora)
         menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
+        menu_algoritmos.addAction(self.acao_ciclo_hamiltoniano)
         menu_algoritmos.addAction(self.acao_caminho_maximo)
         menu_algoritmos.addAction(self.acao_caminho_minimo)
         menu_algoritmos.addAction(self.acao_componentes)
@@ -589,9 +600,9 @@ class JanelaPrincipal(QMainWindow):
 
         self.statusBar().setStyleSheet("""
             QStatusBar {
-                padding: 8px 10px; 
-                font-size: 14px; 
-                border-top: 1px solid #94a3b8; 
+                padding: 8px 10px;
+                font-size: 14px;
+                border-top: 1px solid #94a3b8;
                 background-color: #f8fafc;
             }
             QStatusBar::item {
@@ -720,6 +731,7 @@ class JanelaPrincipal(QMainWindow):
         return container
 
     def atualizar_painel_analise(self) -> None:
+
         metricas = self.modelo.calcular_todas_metricas()
         self.tabela_metricas.setRowCount(len(metricas))
         for linha, (nome, valor) in enumerate(metricas):
@@ -857,11 +869,12 @@ class JanelaPrincipal(QMainWindow):
 
     def carregar_matriz_de_arquivo(self) -> None:
         caminho, _ = QFileDialog.getOpenFileName(
-            self, "Abrir matriz de adjacência", "",
+            self, "Abrir matriz de adjacência", str(self._ultimo_diretorio),
             "Texto (*.txt *.csv *.tsv);;Todos os arquivos (*)")
         if not caminho:
             return
         try:
+            self._ultimo_diretorio = Path(caminho).parent
             with open(caminho, "r", encoding="utf-8") as f:
                 self.matriz_manual.setPlainText(f.read())
         except (OSError, UnicodeDecodeError) as exc:
@@ -1053,29 +1066,43 @@ class JanelaPrincipal(QMainWindow):
         #     notificar_sequencia(Mensagem.NOVO_GRAFO, Mensagem.MODO_VERTICE)
         # self.statusBar().showMessage("Novo grafo criado.", 3000)
 
-    def _ao_salvar_grafo(self) -> None:
-        if self._arquivo_atual == "":
-            # print('executar salvar como')
-            self.salvar_json()
-        else:
-            # print('apenas salvar com mesmo nome')
-            self.modelo.salvar_json(self._arquivo_atual)
-
     def _ao_criar_grafo(self) -> None:
         # Criar novo grafo
         print('função executada no grafo novo')
         self.novo_grafo()
 
+    def _ao_salvar_grafo(self) -> None:
+        if not self._arquivo_atual:
+            self.salvar_json()
+            return
+
+        try:
+            self.modelo.salvar_json(self._arquivo_atual)
+            self._ultimo_diretorio = Path(self._arquivo_atual).parent
+            notificar_sequencia(
+                Mensagem.SALVAR_GRAFO,
+                self.cena._mensagem_do_modo(),
+                params_temp={"caminho": self._arquivo_atual},
+            )
+        except Exception as exc:
+            QMessageBox.critical(
+                self, "Erro ao Salvar", f"Não foi possível salvar o arquivo:\n{exc}"
+            )
+
     def salvar_json(self) -> None:
         if self.modelo.grafo.number_of_nodes() == 0:
             QMessageBox.information(
-                self, "Salvar Grafo em JSON", "O grafo está vazio: não há dados para salvar.")
+                self, "Salvar Grafo em JSON", "O grafo está vazio: não há dados para salvar."
+            )
             return
 
+        nome_sugerido = (
+            Path(self._arquivo_atual).name if self._arquivo_atual else "grafo.json"
+        )
         caminho, _ = QFileDialog.getSaveFileName(
             self,
             "Salvar Grafo em JSON",
-            str(BASE_DIR / (self._arquivo_atual or "grafo.json")),
+            str(self._ultimo_diretorio / nome_sugerido),
             "Arquivos JSON (*.json)",
         )
         if not caminho:
@@ -1087,27 +1114,24 @@ class JanelaPrincipal(QMainWindow):
         try:
             self.modelo.salvar_json(caminho)
             self._arquivo_atual = caminho
+            self._ultimo_diretorio = Path(caminho).parent
             self._atualizar_titulo()
 
-            # notificar(Mensagem.SALVAR_GRAFO)
-
-            # todo: arrumar a exibição das msg na status bar ao salvar
-            # if self.cena.modo_aresta:
-            #     notificar_sequencia(Mensagem.SALVAR_GRAFO, Mensagem.MODO_ARESTA, params_temp={
-            #                         "caminho": caminho})
-            # else:
-            #     notificar_sequencia(Mensagem.SALVAR_GRAFO, Mensagem.MODO_VERTICE, params_temp={
-            #                         "caminho": caminho})
-
+            notificar_sequencia(
+                Mensagem.SALVAR_GRAFO,
+                self.cena._mensagem_do_modo(),
+                params_temp={"caminho": caminho},
+            )
         except Exception as exc:
-            QMessageBox.critical(self, "Erro ao Salvar",
-                                 f"Não foi possível salvar o arquivo:\n{exc}")
+            QMessageBox.critical(
+                self, "Erro ao Salvar", f"Não foi possível salvar o arquivo:\n{exc}"
+            )
 
     def abrir_json(self) -> None:
         caminho, _ = QFileDialog.getOpenFileName(
             self,
             "Abrir Grafo JSON",
-            str(BASE_DIR),
+            str(self._ultimo_diretorio),
             "Arquivos JSON (*.json)",
         )
         if not caminho:
@@ -1117,6 +1141,7 @@ class JanelaPrincipal(QMainWindow):
             self.modelo.carregar_json(caminho)
             self.cena.reconstruir_do_modelo()
             self._arquivo_atual = caminho
+            self._ultimo_diretorio = Path(caminho).parent
             self._atualizar_titulo()
 
             notificar_sequencia(
@@ -1124,10 +1149,10 @@ class JanelaPrincipal(QMainWindow):
                 self.cena._mensagem_do_modo(),
                 params_temp={"caminho": caminho},
             )
-
         except Exception as exc:
-            QMessageBox.critical(self, "Erro ao Abrir",
-                                 f"Arquivo JSON inválido ou corrompido:\n{exc}")
+            QMessageBox.critical(
+                self, "Erro ao Abrir", f"Arquivo JSON inválido ou corrompido:\n{exc}"
+            )
 
     def salvar_matriz_csv(self) -> None:
         if self.modelo.grafo.number_of_nodes() == 0:
@@ -1138,7 +1163,7 @@ class JanelaPrincipal(QMainWindow):
         caminho, _ = QFileDialog.getSaveFileName(
             self,
             "Salvar Matriz de Adjacência",
-            str(BASE_DIR / "matriz_adjacencia.csv"),
+            str(self._ultimo_diretorio / "matriz_adjacencia.csv"),
             "Arquivos CSV (*.csv);;Arquivos de texto (*.txt)",
         )
         if not caminho:
@@ -1148,6 +1173,7 @@ class JanelaPrincipal(QMainWindow):
             caminho += ".csv"
 
         try:
+            self._ultimo_diretorio = Path(caminho).parent
             self.modelo.salvar_matriz_adjacencia_csv(caminho)
             notificar_sequencia(
                 Mensagem.SALVAR_MAT_ADJ,
@@ -1168,7 +1194,7 @@ class JanelaPrincipal(QMainWindow):
         caminho, _ = QFileDialog.getSaveFileName(
             self,
             "Exportar Imagem PNG",
-            str(BASE_DIR / "grafo.png"),
+            str(self._ultimo_diretorio / "grafo.png"),
             "Imagens PNG (*.png)",
         )
         if not caminho:
@@ -1179,6 +1205,7 @@ class JanelaPrincipal(QMainWindow):
 
         pixmap = self.cena.grab()
         if pixmap.save(caminho, "PNG"):
+            self._ultimo_diretorio = Path(caminho).parent
             notificar_sequencia(
                 Mensagem.SALVAR_PNG,
                 self.cena._mensagem_do_modo(),

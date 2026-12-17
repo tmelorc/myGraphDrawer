@@ -1,4 +1,3 @@
-# todo: raise nas arestas destacadas em algoritmos
 # todo: se aresta está selecionada, ao destacar como adjacente em um vértice, colorir a aresta selecionada como as demais adjacentes, voltando à cor de seleção após tirar o mouse do vértice.
 # todo: manter o destaque do subgrafo K_{3,3} ou k_5 quando deletar algo.
 
@@ -47,6 +46,7 @@ class CanvasGrafo(QWidget):
         self._vertice_hover: Optional[int] = None
         self._aresta_hover: Optional[Tuple[int, int]] = None
         self._origem_aresta_recem_criada: bool = False
+        self._origem_poligonal_recem_criada: bool = False
 
         # Estado de seleção múltipla
         self._vertices_selecionados: Set[int] = set()
@@ -171,9 +171,6 @@ class CanvasGrafo(QWidget):
         self._ultimo_x: float = 0.0
         self._ultimo_y: float = 0.0
 
-    def _normalizar_aresta(self, u: int, v: int) -> tuple[int, int]:
-        return (u, v) if u < v else (v, u)
-
     # =================================================================
     # 1. CONTROLE DE MODOS E SELEÇÃO
     # =================================================================
@@ -202,6 +199,7 @@ class CanvasGrafo(QWidget):
         self._ultimo_vertice_poligonal = None
         self._pos_mouse_poligonal = None
         self._origem_aresta_recem_criada = False
+        self._origem_poligonal_recem_criada = False
         self.limpar_selecao()
 
         if modo == "selecao":
@@ -408,15 +406,6 @@ class CanvasGrafo(QWidget):
             else:
                 self._cores_arestas_alg[chave] = self._cor_aresta_off
 
-        # # destaca somente o desejado
-        # # self.modelo.grafo.add_edges_from(arestas)
-        # for u, v in self.modelo.grafo.edges():
-        #     if (u, v) in arestas or (v, u) in arestas:
-        #         self._cores_arestas_alg[(
-        #             min(u, v), max(u, v))] = self._cor_aresta_alg
-        #         self._cores_vertices_alg[u] = self._cor_vertice_alg
-        #         self._cores_vertices_alg[v] = self._cor_vertice_alg
-
         self.update()
 
     def destacar_particoes(self, particao_a: List[int], particao_b: List[int]) -> None:
@@ -474,37 +463,105 @@ class CanvasGrafo(QWidget):
         self.destacar_arestas_on_off(arvore)
         self.update()
 
-    def destacar_caminho_hamiltoniano(self) -> None:
-        """Busca e destaca visualmente um Caminho Hamiltoniano no grafo atual."""
+    def destacar_ciclo_hamiltoniano(self) -> None:
+        """Destaca o ciclo hamiltoniano armazenado no cache do modelo."""
+        res = self.modelo.resultado_hamiltoniano
 
-        caminho, status = self.modelo.encontrar_caminho_hamiltoniano()
-
-        if status == "vazio":
+        if self.modelo.grafo.number_of_nodes() == 0:
             self.mensagem_status.emit("O grafo está vazio.", 3000)
             return
 
-        if status == "limite_excedido":
+        if res["tem_ciclo"] is None:
             self.mensagem_status.emit(
-                "Busca interrompida: limite de operações atingido para este grafo.",
-                3000,
+                "Ciclo Hamiltoniano indeterminado (limite de operações atingido).", 4000
             )
-            self.update()
             return
 
-        if caminho is None:
+        if not res["tem_ciclo"] or not res["ciclo_arestas"]:
+            self.limpar_destaques_algoritmos()
             self.mensagem_status.emit(
-                "Nenhum Caminho Hamiltoniano encontrado neste grafo.", 3000)
-            self.update()
+                "O grafo não possui Ciclo Hamiltoniano.", 3000
+            )
             return
 
-        arestas = [(caminho[i], caminho[i+1]) for i in range(len(caminho)-1)]
-        self.destacar_arestas_on_off(arestas)
-        self.update()
+        self.destacar_arestas_on_off(res["ciclo_arestas"])
+        seq = " → ".join(map(str, res["ciclo_vertices"]))
+        self.mensagem_status.emit(f"Ciclo Hamiltoniano: {seq}", 0)
 
-        tmp_str = "Ciclo" if caminho[0] == caminho[-1] else "Caminho"
-        sequencia_str = " → ".join(map(str, caminho))
-        self.mensagem_status.emit(
-            f"{tmp_str} Hamiltoniano: {sequencia_str}", 0)
+    def destacar_caminho_hamiltoniano(self) -> None:
+        """Destaca o caminho hamiltoniano armazenado no cache do modelo."""
+        res = self.modelo.resultado_hamiltoniano
+
+        if self.modelo.grafo.number_of_nodes() == 0:
+            self.mensagem_status.emit("O grafo está vazio.", 3000)
+            return
+
+        if res["tem_caminho"] is None:
+            self.mensagem_status.emit(
+                "Caminho Hamiltoniano indeterminado (limite de operações atingido).", 4000
+            )
+            return
+
+        if not res["tem_caminho"]:
+            self.limpar_destaques_algoritmos()
+            self.mensagem_status.emit(
+                "O grafo não possui Caminho Hamiltoniano.", 3000
+            )
+            return
+
+        cor_extremo = QColor("#fbbf24")  # Âmbar
+        vertices = res["caminho_vertices"]
+
+        # Caso trivial: grafo com apenas 1 vértice (caminho sem arestas)
+        if not res["caminho_arestas"]:
+            v0 = res["caminho_vertices"][0]
+            self.limpar_selecao()
+            self.limpar_destaques_algoritmos()
+            self._cores_vertices_alg[v0] = self._cor_vertice_alg
+            self.update()
+            self.mensagem_status.emit(f"Caminho Hamiltoniano: {v0}", 0)
+            return
+
+        self.destacar_arestas_on_off(res["caminho_arestas"])
+
+        # Destaca apenas os extremos do caminho (início e fim)
+        self._cores_vertices_alg[vertices[0]] = cor_extremo
+        self._cores_vertices_alg[vertices[-1]] = cor_extremo
+
+        seq = " → ".join(map(str, res["caminho_vertices"]))
+        self.mensagem_status.emit(f"Caminho Hamiltoniano: {seq}", 0)
+
+    # def old_destacar_caminho_hamiltoniano(self) -> None:
+    #     """Busca e destaca visualmente um Caminho Hamiltoniano no grafo atual."""
+
+    #     caminho, status = self.modelo.encontrar_caminho_hamiltoniano()
+
+    #     if status == "vazio":
+    #         self.mensagem_status.emit("O grafo está vazio.", 3000)
+    #         return
+
+    #     if status == "limite_excedido":
+    #         self.mensagem_status.emit(
+    #             "Busca interrompida: limite de operações atingido para este grafo.",
+    #             3000,
+    #         )
+    #         self.update()
+    #         return
+
+    #     if caminho is None:
+    #         self.mensagem_status.emit(
+    #             "Nenhum Caminho Hamiltoniano encontrado neste grafo.", 3000)
+    #         self.update()
+    #         return
+
+    #     arestas = [(caminho[i], caminho[i+1]) for i in range(len(caminho)-1)]
+    #     self.destacar_arestas_on_off(arestas)
+    #     self.update()
+
+    #     tmp_str = "Ciclo" if caminho[0] == caminho[-1] else "Caminho"
+    #     sequencia_str = " → ".join(map(str, caminho))
+    #     self.mensagem_status.emit(
+    #         f"{tmp_str} Hamiltoniano: {sequencia_str}", 0)
 
     def destacar_subgrafo_nao_planar(self) -> None:
         """Destaca as arestas do subgrafo de Kuratowski (se não planar)."""
@@ -803,15 +860,18 @@ class CanvasGrafo(QWidget):
             else:
                 if vertice_clicado == self._origem_aresta:
                     if self._origem_aresta_recem_criada:
-                        vid_removido = self._origem_aresta
-                        self.modelo.remover_vertice(vid_removido)
-                        if vid_removido == self.modelo._proximo_id - 1:
-                            self.modelo._proximo_id -= 1
-                        if self._vertice_hover == vid_removido:
-                            self._vertice_hover = None
-                            self.vertice_hover_alterado.emit(None)
-                        self.limpar_selecao()
-                        self.grafo_alterado.emit()
+                        self._remover_vertice_temporario(self._origem_aresta)
+
+                        # voltar se der erro
+                        # vid_removido = self._origem_aresta
+                        # self.modelo.remover_vertice(vid_removido)
+                        # if vid_removido == self.modelo._proximo_id - 1:
+                        #     self.modelo._proximo_id -= 1
+                        # if self._vertice_hover == vid_removido:
+                        #     self._vertice_hover = None
+                        #     self.vertice_hover_alterado.emit(None)
+                        # self.limpar_selecao()
+                        # self.grafo_alterado.emit()
 
                     self._origem_aresta = None
                     self._origem_aresta_recem_criada = False
@@ -843,8 +903,16 @@ class CanvasGrafo(QWidget):
         # -----------------------------------------------------------------
         if self.modo_poligonal:
             if self._ultimo_vertice_poligonal is None:
-                vid = vertice_clicado if vertice_clicado is not None else self.criar_vertice(
-                    x, y, notificar_status=False)
+                # Inicia uma nova poligonal (seleciona vértice existente ou cria novo)
+                if vertice_clicado is not None:
+                    vid = vertice_clicado
+                    self._origem_poligonal_recem_criada = False
+                else:
+                    vid = self.criar_vertice(x, y, notificar_status=False)
+                    self._vertice_hover = vid
+                    self.vertice_hover_alterado.emit(vid)
+                    self._origem_poligonal_recem_criada = True
+
                 self._ultimo_vertice_poligonal = vid
                 self._pos_mouse_poligonal = (x, y)
                 self.mensagem_status.emit(
@@ -854,8 +922,12 @@ class CanvasGrafo(QWidget):
                 self._pos_mouse_poligonal = (x, y)
                 self.update()
                 if vertice_clicado == self._ultimo_vertice_poligonal:
+                    if self._origem_poligonal_recem_criada:
+                        self._remover_vertice_temporario(
+                            self._ultimo_vertice_poligonal)
                     self._ultimo_vertice_poligonal = None
                     self._pos_mouse_poligonal = None
+                    self._origem_poligonal_recem_criada = False
                     self.mensagem_status.emit(
                         "Poligonal finalizada. Clique para iniciar outra.", 0
                     )
@@ -867,6 +939,7 @@ class CanvasGrafo(QWidget):
                     origem_ant = self._ultimo_vertice_poligonal
                     self._ultimo_vertice_poligonal = destino
                     self._pos_mouse_poligonal = (x, y)
+                    self._origem_poligonal_recem_criada = False
 
                     if criada:
                         self.mensagem_status.emit(
@@ -1120,6 +1193,19 @@ class CanvasGrafo(QWidget):
         }
         return mapa[self._modo]
 
+    def _remover_vertice_temporario(self, vid: int) -> None:
+        """Remove um vértice recém-criado ao cancelar uma operação em andamento."""
+        if vid not in self.modelo.grafo:
+            return
+        self.modelo.remover_vertice(vid)
+        if vid == self.modelo._proximo_id - 1:
+            self.modelo._proximo_id -= 1
+        if self._vertice_hover == vid:
+            self._vertice_hover = None
+            self.vertice_hover_alterado.emit(None)
+        self.limpar_selecao()
+        self.grafo_alterado.emit()
+
     def _mostrar_mensagem_do_modo(self) -> None:
         """Reexibe na barra de status a mensagem padrão do modo atual."""
         definir_mensagem_principal(self._mensagem_do_modo())
@@ -1127,8 +1213,12 @@ class CanvasGrafo(QWidget):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if self.modo_poligonal and self._ultimo_vertice_poligonal is not None:
+                if self._origem_poligonal_recem_criada:
+                    self._remover_vertice_temporario(
+                        self._ultimo_vertice_poligonal)
                 self._ultimo_vertice_poligonal = None
                 self._pos_mouse_poligonal = None
+                self._origem_poligonal_recem_criada = False
                 self.mensagem_status.emit(
                     "Poligonal finalizada. Clique para iniciar outra poligonal.", 0
                 )
@@ -1151,8 +1241,12 @@ class CanvasGrafo(QWidget):
                 self._origem_aresta_recem_criada = False
                 self._mostrar_mensagem_do_modo()
             elif self._ultimo_vertice_poligonal is not None:
+                if self._origem_poligonal_recem_criada:
+                    self._remover_vertice_temporario(
+                        self._ultimo_vertice_poligonal)
                 self._ultimo_vertice_poligonal = None
                 self._pos_mouse_poligonal = None
+                self._origem_poligonal_recem_criada = False
                 self._mostrar_mensagem_do_modo()
             elif self._modo_anterior_selecao_tudo is not None:
                 modo_voltar = self._modo_anterior_selecao_tudo
@@ -1249,12 +1343,10 @@ class CanvasGrafo(QWidget):
 
     def _definir_posicao_vertice(self, vid: int, x: float, y: float) -> None:
         """Atualiza a coordenada (x, y) de um vértice no modelo atual."""
-        # Se o seu ModeloGrafo já tiver um método mover_vertice(vid, x, y), use-o aqui:
         if hasattr(self.modelo, "mover_vertice"):
             self.modelo.mover_vertice(vid, x, y)
             return
 
-        # Caso contrário, atualiza diretamente na estrutura de vértices:
         vertice = self.modelo.posicoes[vid]
         if isinstance(vertice, tuple):
             self.modelo.posicoes[vid] = (x, y)
@@ -1264,6 +1356,7 @@ class CanvasGrafo(QWidget):
 
     def _cor_do_modo_atual(self) -> QColor:
         mapa_cores = {
+            "selecao": self._cor_selecao,
             "vertice": self._cor_vertice,
             "aresta": self._cor_aresta,
             "poligonal": self._cor_poligonal,
@@ -1284,3 +1377,6 @@ class CanvasGrafo(QWidget):
         """Exibe ou oculta a grade quadriculada de fundo no canvas."""
         self._mostrar_grade = visivel
         self.update()
+
+    def _normalizar_aresta(self, u: int, v: int) -> tuple[int, int]:
+        return (u, v) if u < v else (v, u)

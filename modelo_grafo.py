@@ -14,6 +14,8 @@ import networkx as nx
 import numpy as np
 import re
 
+from hamiltoniano import analisar_hamiltoniano, formatar_status, resultado_vazio
+
 # Registro global de métricas para facilitar extensões futuras
 _METRICAS_REGISTRADAS: List[Tuple[str, Callable[["ModeloGrafo"], Any]]] = []
 
@@ -43,9 +45,12 @@ class ModeloGrafo:
         self.posicoes: Dict[int, Tuple[float, float]] = {}
         self.kuratowski = ""
 
-    # def degree(self, u: int) -> int:
-    #     return self.grafo.degree(u)
-
+        # Estado da análise hamiltoniana
+        self.resultado_hamiltoniano: Dict[str, Any] = resultado_vazio()
+        self.has_hamiltonian_cycle: Optional[bool] = False
+        self.has_hamiltonian_path: Optional[bool] = False
+        self.hamiltonian_cycle: List[Tuple[int, int]] = []
+        self.hamiltonian_path: List[Tuple[int, int]] = []
     # =========================================================================
     # 1. MANIPULAÇÃO DE VÉRTICES E ARESTAS (REGRAS DE GRAFO SIMPLES)
     # =========================================================================
@@ -224,12 +229,25 @@ class ModeloGrafo:
         arvore = nx.minimum_spanning_tree(self.grafo)
         return sorted((min(u, v), max(u, v)) for u, v in arvore.edges())
 
+    def atualizar_hamiltoniano(self) -> Dict[str, Any]:
+        """Executa a análise hamiltoniana uma vez e atualiza o cache do modelo."""
+        res = analisar_hamiltoniano(self.grafo)
+        self.resultado_hamiltoniano = res
+        self.has_hamiltonian_cycle = res["tem_ciclo"]
+        self.has_hamiltonian_path = res["tem_caminho"]
+        self.hamiltonian_cycle = res["ciclo_arestas"]
+        self.hamiltonian_path = res["caminho_arestas"]
+        return res
+
     # =========================================================================
     # 4. MÉTRICAS EXTENSÍVEIS (PAINEL LATERAL)
     # =========================================================================
 
     def calcular_todas_metricas(self) -> List[Tuple[str, str]]:
         """Executa todas as métricas registradas e retorna pares (Nome, Valor Formatado)."""
+
+        self.atualizar_hamiltoniano()
+
         resultados: List[Tuple[str, str]] = []
         for nome, func in _METRICAS_REGISTRADAS:
             try:
@@ -303,66 +321,13 @@ class ModeloGrafo:
 
         return "Sim" if eh_planar else "Não"
 
-    @registrar_metrica("Hamiltoniano")
+    @registrar_metrica("Caminho Hamiltoniano")
     def metrica_hamiltoniano(self) -> str:
-        n = self.grafo.number_of_nodes()
-        if n < 3:
-            return "Não"
+        return formatar_status(self.has_hamiltonian_path)
 
-        # 1. Condições necessárias rápidas (podas O(V + E))
-        if not nx.is_connected(self.grafo):
-            return "Não"
-        if any(grau < 2 for _, grau in self.grafo.degree()):
-            return "Não"
-        # Um grafo hamiltoniano não pode ter vértices de corte (articulation points)
-        if any(True for _ in nx.articulation_points(self.grafo)):
-            return "Não"
-
-        # 2. Condição suficiente de Dirac (O(V)): se grau mínimo >= n/2, é garantidamente Hamiltoniano
-        if min(grau for _, grau in self.grafo.degree()) >= n / 2:
-            return "Sim"
-
-        # 3. Backtracking exato ordenando vizinhos pelo menor grau (heurística de Warnsdorff)
-        # com orçamento de passos para evitar travar a interface sem bloquear grafos óbvios grandes
-        nos = list(self.grafo.nodes())
-        inicio = min(nos, key=lambda v: self.grafo.degree(v))
-        adj = {
-            u: sorted(self.grafo.neighbors(u),
-                      key=lambda v: self.grafo.degree(v))
-            for u in nos
-        }
-        vizinhos_inicio = set(adj[inicio])
-        visitados = {inicio}
-
-        max_passos = 200000
-        passos = 0
-        abortado = False
-
-        def _buscar_ciclo(atual: int, profundidade: int) -> bool:
-            nonlocal passos, abortado
-            if profundidade == n:
-                return atual in vizinhos_inicio
-
-            passos += 1
-            if passos > max_passos:
-                abortado = True
-                return False
-
-            for vizinho in adj[atual]:
-                if vizinho not in visitados:
-                    visitados.add(vizinho)
-                    if _buscar_ciclo(vizinho, profundidade + 1):
-                        return True
-                    visitados.remove(vizinho)
-                    if abortado:
-                        return False
-            return False
-
-        encontrou = _buscar_ciclo(inicio, 1)
-        if encontrou:
-            return "Sim"
-        if abortado:
-            return "Indeterminado (tempo limite)"
+    @registrar_metrica("Ciclo Hamiltoniano")
+    def metrica_ciclo_hamiltoniano(self) -> str:
+        return formatar_status(self.has_hamiltonian_cycle)
 
     @registrar_metrica("Euleriano")
     def metrica_euleriano(self) -> str:
@@ -385,6 +350,7 @@ class ModeloGrafo:
     # =========================================================================
     # 5. PERSISTÊNCIA EM JSON (SALVAR E ABRIR)
     # =========================================================================
+    # todo: mover isso para janela principal
 
     def salvar_json(self, caminho_arquivo: str) -> None:
         """Exporta a topologia e as posições visuais dos vértices para JSON."""
@@ -506,99 +472,6 @@ class ModeloGrafo:
                 break
 
         return melhor_caminho
-
-    def encontrar_caminho_hamiltoniano(
-        self, max_passos: int = 200_000
-    ) -> Tuple[Optional[List[int]], str]:
-        """
-        Busca um Caminho Hamiltoniano usando backtracking com heurística de menor grau
-        e orçamento de passos (evita travar a UI sem bloquear grafos óbvios grandes).
-
-        Retorna:
-            (lista_de_vertices, "encontrado")
-            (None, "inexistente")
-            (None, "limite_excedido")
-        """
-        n = self.grafo.number_of_nodes()
-        if n == 0:
-            return None, "vazio"
-        if n == 1:
-            return list(self.grafo.nodes()), "encontrado"
-
-        # 1. Podas rápidas O(V + E): desconexo ou mais de 2 pontas (grau 1)
-        if not nx.is_connected(self.grafo):
-            return None, "inexistente"
-
-        nos = list(self.grafo.nodes())
-        folhas = [v for v in nos if self.grafo.degree(v) == 1]
-        if len(folhas) > 2:
-            return None, "inexistente"
-
-        # 2. Poda de vértices de corte (articulation points):
-        # Remover um vértice de corte divide o grafo em componentes. Um caminho
-        # simples só pode atravessar esse vértice uma única vez, então remover
-        # qualquer vértice de corte pode deixar no máximo 2 componentes conexas.
-        for ap in nx.articulation_points(self.grafo):
-            subgrafo = self.grafo.subgraph(v for v in nos if v != ap)
-            if nx.number_connected_components(subgrafo) > 2:
-                return None, "inexistente"
-
-        # 3. Ordena vizinhos pelo menor grau (heurística de Warnsdorff)
-        adj = {
-            u: sorted(self.grafo.neighbors(u),
-                      key=lambda v: self.grafo.degree(v))
-            for u in nos
-        }
-        candidatos_inicio = folhas if folhas else sorted(
-            nos, key=lambda v: self.grafo.degree(v))
-
-        caminho: List[int] = []
-        visitados: set[int] = set()
-        passos = 0
-        abortado = False
-
-        def _backtrack(atual: int) -> bool:
-            nonlocal passos, abortado
-            if len(caminho) == n:
-                return True
-
-            passos += 1
-            if passos > max_passos:
-                abortado = True
-                return False
-
-            for vizinho in adj[atual]:
-                if vizinho not in visitados:
-                    visitados.add(vizinho)
-                    caminho.append(vizinho)
-                    if _backtrack(vizinho):
-                        return True
-                    caminho.pop()
-                    visitados.remove(vizinho)
-                    if abortado:
-                        return False
-            return False
-
-        for inicio in candidatos_inicio:
-            caminho = [inicio]
-            visitados = {inicio}
-            if _backtrack(inicio):
-                # print("caminho:", caminho)
-                # print(self.grafo.edges())
-                u, v = (min((caminho[-1], caminho[0])),
-                        max((caminho[-1], caminho[0])))
-                # print("aresta final:", u, v)
-                # print((u, v) in self.grafo.edges())
-                if (u, v) in self.grafo.edges() or (v, u) in self.grafo.edges():
-                    caminho = caminho + [caminho[0]]
-
-                # print(caminho)
-                #     return caminho, "encontrado"
-                return caminho, "encontrado"
-            if abortado:
-                return None, "limite_excedido"
-
-        return None, "inexistente"
 
     def carregar_de_matriz_adjacencia(self, matriz: np.ndarray) -> Tuple[nx.Graph, dict]:
         """

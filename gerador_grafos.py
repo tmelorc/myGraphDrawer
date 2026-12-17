@@ -79,6 +79,49 @@ def _gerar_arvore(parent: QWidget):
     pos = nx.spring_layout(g)
     return g, pos
 
+# todo: gerar floresta com n árvores
+
+
+@registrar_grafo("Floresta (n)")
+def _gerar_floresta(parent: QWidget):
+    num_trees, ok = QInputDialog.getInt(
+        parent, "Floresta", "Número de árvores (n):", 3, 2, 8, 1)
+    if not ok:
+        return None
+
+    limite_max = max(2, MAX_ORDER_RANDOM_GRAPH)
+    arvores: list[nx.Graph] = []
+    posicoes_componentes: list[dict[int, np.ndarray]] = []
+
+    for _ in range(num_trees):
+        ordem_i = int(np.random.randint(2, limite_max + 1))
+        gi = nx.random_unlabeled_tree(n=ordem_i)
+        arvores.append(gi)
+
+        # Calcula layout individual de cada árvore antes de juntá-las
+        pos_i = (
+            nx.kamada_kawai_layout(gi)
+            if ordem_i > 2
+            else nx.spring_layout(gi, seed=42)
+        )
+        posicoes_componentes.append(pos_i)
+
+    # Une todas as árvores de forma disjunta, renumerando nós de 0 até |V|-1
+    g = nx.disjoint_union_all(arvores)
+
+    # Distribui cada árvore lado a lado no eixo X para não haver sobreposição
+    pos: dict[int, tuple[float, float]] = {}
+    deslocamento_x = 0.0
+    espacamento = 2.6
+
+    for pos_i in posicoes_componentes:
+        for vid_local in sorted(pos_i):
+            x, y = pos_i[vid_local]
+            pos[len(pos)] = (float(x) + deslocamento_x, float(2*y))
+        deslocamento_x += espacamento
+
+    return g, pos
+
 
 # GRAFOS CLÁSSICOS
 
