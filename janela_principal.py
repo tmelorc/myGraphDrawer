@@ -260,6 +260,11 @@ class JanelaPrincipal(QMainWindow):
         self.cena.modo_alterado.connect(self._ao_alterar_modo)
         self.cena.mensagem_status.connect(self.statusBar().showMessage)
         self.cena.vertice_hover_alterado.connect(self.destacar_linha_vertice)
+        self.cena.caminho_animavel_alterado.connect(
+            self.acao_animar_caminho.setEnabled)
+        self.cena.animacao_estado_alterado.connect(
+            self._ao_alterar_estado_animacao
+        )
 
         # atalho_nao_planar = QShortcut(QKeySequence("Ctrl+K"), self)
         # atalho_nao_planar.activated.connect(self.canvas.destacar_subgrafo_nao_planar)
@@ -312,6 +317,7 @@ class JanelaPrincipal(QMainWindow):
 
             # Algoritmos, visualização e diagnóstico
             "executar": estilo.standardIcon(sp.SP_MediaPlay),
+            "pausar": estilo.standardIcon(sp.SP_MediaPause),
             "parar": estilo.standardIcon(sp.SP_MediaStop),
             "info": estilo.standardIcon(sp.SP_MessageBoxInformation),
             "aviso": estilo.standardIcon(sp.SP_MessageBoxWarning),
@@ -445,6 +451,20 @@ class JanelaPrincipal(QMainWindow):
         self.acao_guia_usuario.setShortcut("F1")
         self.acao_guia_usuario.triggered.connect(self.mostrar_guia_usuario)
 
+        # Ação de animar caminho
+        self.acao_animar_caminho = QAction(
+            self.icones["executar"], "Animar Caminho", self
+        )
+        self.acao_animar_caminho.setToolTip(
+            "Anima um ponto percorrendo o caminho destacado"
+        )
+        self.acao_animar_caminho.setEnabled(False)
+        self.acao_animar_caminho.setShortcut("Ctrl+P")
+        self.acao_animar_caminho.triggered.connect(
+            lambda _checked=False:
+            self.cena.alternar_play_pause_caminho()
+        )
+
         # ATALHOS
         self.acao_novo.setShortcut(QKeySequence.StandardKey.New)
         self.acao_novo.triggered.connect(self.novo_grafo)
@@ -544,6 +564,7 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addAction(self.acao_modo_dividir)
         menu_editar.addSeparator()
         menu_editar.addAction(self.acao_grade)
+        menu_editar.addAction(self.acao_animar_caminho)
 
         # MENU Grafos
         self.gerenciador_grafos = GerenciadorGrafosPredefinidos(
@@ -604,6 +625,8 @@ class JanelaPrincipal(QMainWindow):
         toolbar.addSeparator()
         toolbar.addAction(self.acao_limpar_destaques)
         toolbar.addAction(self.acao_grade)
+        toolbar.addAction(self.acao_animar_caminho)
+
         espacador = QWidget()
         espacador.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
@@ -1079,6 +1102,25 @@ class JanelaPrincipal(QMainWindow):
         )
         self.statusBar().showMessage(msg, 4000)
 
+    def _ao_alterar_estado_animacao(self, estado: str) -> None:
+        if estado == "tocando":
+            self.acao_animar_caminho.setIcon(self.icones["pausar"])
+            self.acao_animar_caminho.setText("Pausar Animação")
+            self.acao_animar_caminho.setToolTip(
+                "Pausa a animação do caminho destacado"
+            )
+        elif estado == "pausada":
+            self.acao_animar_caminho.setIcon(self.icones["executar"])
+            self.acao_animar_caminho.setText("Continuar Animação")
+            self.acao_animar_caminho.setToolTip(
+                "Retoma a animação do caminho destacado"
+            )
+        else:
+            self.acao_animar_caminho.setIcon(self.icones["executar"])
+            self.acao_animar_caminho.setText("Animar Caminho")
+            self.acao_animar_caminho.setToolTip(
+                "Anima um ponto percorrendo o caminho destacado"
+            )
     # =========================================================================
     # 4. PERSISTÊNCIA (NOVO, SALVAR JSON, ABRIR JSON, SALVAR MAT ADJ, EXPORTAR PNG)
     # =========================================================================

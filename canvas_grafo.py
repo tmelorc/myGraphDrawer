@@ -4,7 +4,7 @@
 import math
 import networkx as nx
 from typing import Dict, List, Optional, Set, Tuple
-from PyQt6.QtCore import Qt, QPointF, pyqtSignal, QEasingCurve, QVariantAnimation
+from PyQt6.QtCore import Qt, QPointF, pyqtSignal, QEasingCurve, QVariantAnimation, QAbstractAnimation
 from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
@@ -23,6 +23,9 @@ class CanvasGrafo(QWidget):
     modo_alterado = pyqtSignal(str)
     mensagem_status = pyqtSignal(str, int)
     vertice_hover_alterado = pyqtSignal(object)  # int (ID do vértice) ou None
+    caminho_animavel_alterado = pyqtSignal(bool)
+    animacao_estado_alterado = pyqtSignal(
+        str)  # "parada", "tocando", "pausada"
 
     RAIO_VERTICE = 20
     TOLERANCIA_ARESTA = 8.0
@@ -78,6 +81,13 @@ class CanvasGrafo(QWidget):
         # Cores especiais para algoritmos
         self._cores_vertices_alg: Dict[int, QColor] = {}
         self._cores_arestas_alg: Dict[Tuple[int, int], QColor] = {}
+
+        # Estado da animação de percurso em caminhos
+        self._caminho_animavel: List[int] = []
+        self._pos_ponto_animado: Optional[Tuple[float, float]] = None
+        self._animacao_caminho: Optional[QVariantAnimation] = None
+        self._cor_ponto_animado = QColor("#dc2626")  # Vermelho vibrante
+        self._pen_borda_ponto_animado = QPen(QColor("#ffffff"), 2.5)
 
         # Recursos gráficos pré-alocados: cores, linhas, fontes
         self._cor_fundo = QColor("#ffffff")
@@ -386,6 +396,8 @@ class CanvasGrafo(QWidget):
     # =================================================================
 
     def limpar_destaques_algoritmos(self) -> None:
+        self.parar_animacao_caminho()
+        self._definir_caminho_animavel([])
         self._cores_vertices_alg.clear()
         self._cores_arestas_alg.clear()
         self.update()
@@ -435,6 +447,7 @@ class CanvasGrafo(QWidget):
         # Destaca apenas os extremos do caminho (início e fim)
         self._cores_vertices_alg[caminho[0]] = self._cor_extremos
         self._cores_vertices_alg[caminho[-1]] = self._cor_extremos
+        self._definir_caminho_animavel(caminho)
         self.update()
 
     def destacar_caminho_maximo(self, caminho: List[int]) -> None:
@@ -445,6 +458,7 @@ class CanvasGrafo(QWidget):
         # Destaca apenas os extremos do caminho (início e fim)
         self._cores_vertices_alg[caminho[0]] = self._cor_extremos
         self._cores_vertices_alg[caminho[-1]] = self._cor_extremos
+        self._definir_caminho_animavel(caminho)
         self.update()
 
     def destacar_componentes_conexas(self, componentes: List[List[int]]) -> None:
@@ -495,6 +509,8 @@ class CanvasGrafo(QWidget):
             return
 
         self.destacar_arestas_on_off(res["ciclo_arestas"])
+        self._definir_caminho_animavel(res['ciclo_vertices'])
+        self.update()
         seq = " → ".join(map(str, res["ciclo_vertices"]))
         self.mensagem_status.emit(f"Ciclo Hamiltoniano: {seq}", 0)
 
@@ -515,6 +531,8 @@ class CanvasGrafo(QWidget):
             return
 
         self.destacar_arestas_on_off(vertices)
+        self.animar_caminho_destacado(vertices)
+        self.update()
 
         seq = " → ".join(map(str, self.modelo.eulerian_cycle))
         self.mensagem_status.emit(f"Ciclo euleriano: {seq}", 0)
@@ -558,6 +576,9 @@ class CanvasGrafo(QWidget):
         self._cores_vertices_alg[vertices[0]] = self._cor_extremos
         self._cores_vertices_alg[vertices[-1]] = self._cor_extremos
 
+        self._definir_caminho_animavel(vertices)
+        self.update()
+
         seq = " → ".join(map(str, res["caminho_vertices"]))
         self.mensagem_status.emit(f"Caminho Hamiltoniano: {seq}", 0)
 
@@ -583,6 +604,10 @@ class CanvasGrafo(QWidget):
         self._cores_vertices_alg[vertices[0][0]] = self._cor_extremos
         self._cores_vertices_alg[vertices[-1][1]] = self._cor_extremos
 
+        self._definir_caminho_animavel(
+            [u for u, v in vertices] + [vertices[-1][1]])
+        self.update()
+
         seq = " → ".join(map(str, vertices))
         self.mensagem_status.emit(f"Caminho euleriano: {seq}", 0)
 
@@ -601,6 +626,96 @@ class CanvasGrafo(QWidget):
 
         self.mensagem_status.emit(
             f"Subgrafo não planar destacado: {self.modelo.kuratowski}", 5000)
+
+    # =================================================================
+    # 3.1 Animação de Caminhos
+    # =================================================================
+
+    def _definir_caminho_animavel(self, vertices: List[int]) -> None:
+        """Registra um caminho (com pelo menos 2 vértices) para animação com o botão Play."""
+        self._caminho_animavel = list(vertices) if len(vertices) >= 2 else []
+        self.caminho_animavel_alterado.emit(bool(self._caminho_animavel))
+
+    def parar_animacao_caminho(self) -> None:
+        """Interrompe a animação do ponto no caminho, se estiver rodando ou pausada."""
+        if self._animacao_caminho is not None:
+            self._animacao_caminho.stop()
+            self._animacao_caminho = None
+        if self._pos_ponto_animado is not None:
+            self._pos_ponto_animado = None
+            self.update()
+        self.animacao_estado_alterado.emit("parada")
+
+    def alternar_play_pause_caminho(self, ms_por_aresta: int = 650) -> None:
+        """Alterna entre iniciar, pausar e retomar a animação do caminho destacado."""
+        if self._animacao_caminho is not None:
+            estado = self._animacao_caminho.state()
+            if estado == QAbstractAnimation.State.Running:
+                self._animacao_caminho.pause()
+                self.animacao_estado_alterado.emit("pausada")
+                return
+            if estado == QAbstractAnimation.State.Paused:
+                self._animacao_caminho.resume()
+                self.animacao_estado_alterado.emit("tocando")
+                return
+
+        self.animar_caminho_destacado(ms_por_aresta)
+
+    def animar_caminho_destacado(self, ms_por_aresta: int = 650) -> None:
+        """Anima um ponto percorrendo as arestas do caminho atualmente destacado."""
+        vertices = [
+            v for v in self._caminho_animavel if v in self.modelo.posicoes]
+        if len(vertices) < 2:
+            self.mensagem_status.emit(
+                "Nenhum caminho destacado para animar.", 3000
+            )
+            return
+
+        ms_por_aresta = max(50, int(ms_por_aresta)) if not isinstance(
+            ms_por_aresta, bool) else 650
+        self.parar_animacao_caminho()
+
+        num_arestas = len(vertices) - 1
+        animacao = QVariantAnimation(self)
+        animacao.setDuration(num_arestas * ms_por_aresta)
+        animacao.setStartValue(0.0)
+        animacao.setEndValue(float(num_arestas))
+        # Velocidade constante em cada aresta fica mais clara para acompanhar o percurso
+        # todo: Testar outras velocidades
+        animacao.setEasingCurve(QEasingCurve.Type.Linear)
+
+        def _atualizar_frame(progresso: float) -> None:
+            if progresso >= num_arestas:
+                vid_fim = vertices[-1]
+                self._pos_ponto_animado = self.modelo.posicoes.get(vid_fim)
+            else:
+                idx = int(progresso)
+                t = progresso - idx
+                u, v = vertices[idx], vertices[idx + 1]
+                if u in self.modelo.posicoes and v in self.modelo.posicoes:
+                    x0, y0 = self.modelo.posicoes[u]
+                    x1, y1 = self.modelo.posicoes[v]
+                    self._pos_ponto_animado = (
+                        x0 + (x1 - x0) * t,
+                        y0 + (y1 - y0) * t,
+                    )
+            self.update()
+
+        def _ao_finalizar() -> None:
+            self._animacao_caminho = None
+            self._pos_ponto_animado = None
+            self.animacao_estado_alterado.emit("parada")
+            self.update()
+
+        animacao.valueChanged.connect(_atualizar_frame)
+        animacao.finished.connect(_ao_finalizar)
+
+        self._animacao_caminho = animacao
+        # Posição inicial imediata antes do primeiro tick
+        self._pos_ponto_animado = self.modelo.posicoes[vertices[0]]
+        self.animacao_estado_alterado.emit("tocando")
+        self.update()
+        animacao.start()
 
     # =================================================================
     # 4. DETECÇÃO GEOMÉTRICA
@@ -758,8 +873,21 @@ class CanvasGrafo(QWidget):
             painter.drawText(x_esq, y_topo, diametro, diametro,
                              Qt.AlignmentFlag.AlignCenter, str(vid))
 
+        # 3. Ponto animado percorrendo o caminho destacado
+        if self._pos_ponto_animado is not None:
+            px, py = self._pos_ponto_animado
+            raio_ponto = 9
+            painter.setBrush(self._cor_ponto_animado)
+            painter.setPen(self._pen_borda_ponto_animado)
+            painter.drawEllipse(
+                int(round(px - raio_ponto)),
+                int(round(py - raio_ponto)),
+                raio_ponto * 2,
+                raio_ponto * 2,
+            )
+
         '''
-        # 3. Moldura de foco com a cor do modo ativo
+        # XX. Moldura de foco com a cor do modo ativo
         if self.hasFocus():
             espessura = 4
             meia = espessura // 2
