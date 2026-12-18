@@ -1,3 +1,4 @@
+# todo: criar ação G.remove_nodes_from(list(nx.isolates(G)))
 # todo: modo simplificar: cursor borracha
 # todo: modo dividir: cursor tesoura
 
@@ -336,6 +337,12 @@ class JanelaPrincipal(QMainWindow):
         self.acao_selecionar_tudo = QAction("Selecionar Tudo", self)
         self.acao_excluir = QAction(
             self.icones["excluir"], "Excluir Selecionado", self)
+        self.acao_remover_isolados = QAction(
+            "Remover Vértices Isolados", self
+        )
+        self.acao_remover_isolados.triggered.connect(
+            self.remover_vertices_isolados
+        )
 
         self.acao_limpar_destaques = QAction(
             self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
@@ -421,12 +428,14 @@ class JanelaPrincipal(QMainWindow):
         self.acao_caminho_minimo = QAction("Caminho Mínimo...", self)
         self.acao_caminho_maximo = QAction("Caminho Máximo", self)
         self.acao_sub_grafo_nao_planar = QAction("Não planaridade", self)
-        self.acao_ciclo_hamiltoniano = QAction("Ciclo Hamiltoniano", self)
-        self.acao_caminho_hamiltoniano = QAction("Caminho Hamiltoniano", self)
+        self.acao_ciclo_euleriano = QAction("Euleriano (ciclo)", self)
+        self.acao_caminho_euleriano = QAction("Euleriano (caminho)", self)
+        self.acao_ciclo_hamiltoniano = QAction("Hamiltoniano (ciclo)", self)
+        self.acao_caminho_hamiltoniano = QAction(
+            "Hamiltoniano (caminho)", self)
         self.acao_pontes = QAction("Pontes", self)
         self.acao_simplificar_grafo = QAction("Simplificar Grafo", self)
         self.acao_particoes = QAction("Partições", self)
-        self.acao_particoes.triggered.connect(self.executar_particoes)
 
         # Ações do Menu Ajuda
         self.acao_sobre = QAction(self.icones["sobre"], "&Sobre", self)
@@ -484,11 +493,18 @@ class JanelaPrincipal(QMainWindow):
 
         self.acao_ciclo_hamiltoniano.triggered.connect(
             self.cena.destacar_ciclo_hamiltoniano
-
         )
         self.acao_caminho_hamiltoniano.triggered.connect(
             self.cena.destacar_caminho_hamiltoniano
         )
+        self.acao_ciclo_euleriano.triggered.connect(
+            self.cena.destacar_ciclo_euleriano
+        )
+        self.acao_caminho_euleriano.triggered.connect(
+            self.cena.destacar_caminho_euleriano
+        )
+
+        self.acao_particoes.triggered.connect(self.executar_particoes)
 
         self.acao_pontes.triggered.connect(self.executar_pontes)
 
@@ -518,6 +534,7 @@ class JanelaPrincipal(QMainWindow):
         menu_editar.addAction(self.acao_selecionar_tudo)
         menu_editar.addAction(self.acao_limpar_destaques)
         menu_editar.addAction(self.acao_excluir)
+        menu_editar.addAction(self.acao_remover_isolados)
         menu_editar.addSeparator()
         menu_editar.addAction(self.acao_modo_selecao)
         menu_editar.addAction(self.acao_modo_vertice)
@@ -536,11 +553,13 @@ class JanelaPrincipal(QMainWindow):
         # MENU Algoritmos
         menu_algoritmos = barra_menu.addMenu("Algorit&mos")
         menu_algoritmos.addAction(self.acao_arvore_geradora)
-        menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
-        menu_algoritmos.addAction(self.acao_ciclo_hamiltoniano)
         menu_algoritmos.addAction(self.acao_caminho_maximo)
         menu_algoritmos.addAction(self.acao_caminho_minimo)
         menu_algoritmos.addAction(self.acao_componentes)
+        menu_algoritmos.addAction(self.acao_caminho_euleriano)
+        menu_algoritmos.addAction(self.acao_ciclo_euleriano)
+        menu_algoritmos.addAction(self.acao_caminho_hamiltoniano)
+        menu_algoritmos.addAction(self.acao_ciclo_hamiltoniano)
         menu_algoritmos.addAction(self.acao_particoes)
         menu_algoritmos.addAction(self.acao_pontes)
 
@@ -553,6 +572,7 @@ class JanelaPrincipal(QMainWindow):
             menu_layout.addAction(acao)
         menu_layout.addSeparator()
         menu_layout.addAction(self.acao_simplificar_grafo)
+        menu_layout.addAction(self.acao_remover_isolados)
         barra_menu.addMenu(menu_layout)
 
         # MENU Ajuda
@@ -1001,13 +1021,16 @@ class JanelaPrincipal(QMainWindow):
 
     def executar_pontes(self) -> None:
         pontes = self.modelo.obter_pontes()
-        self.cena.destacar_pontes(pontes)
         if not pontes:
             self.statusBar().showMessage("O grafo não possui pontes.", 4000)
             return
+
+        self.cena.destacar_pontes(pontes)
         lista = ", ".join(f"{u}–{v}" for u, v in pontes[:8])
+
         if len(pontes) > 8:
             lista += ", ..."
+
         self.statusBar().showMessage(
             f"{len(pontes)} ponte(s) encontrada(s): {lista}", 6000)
 
@@ -1040,6 +1063,22 @@ class JanelaPrincipal(QMainWindow):
                     "num": num_v-len(self.modelo.grafo.nodes())})
         else:
             notificar(self.cena._mensagem_do_modo())
+
+    def remover_vertices_isolados(self) -> None:
+        removidos = self.modelo.remover_vertices_isolados()
+        if not removidos:
+            self.statusBar().showMessage("Nenhum vértice isolado encontrado.", 3000)
+            return
+
+        self.cena.reconstruir_do_modelo()
+        qtd = len(removidos)
+        msg = (
+            f"{qtd} vértice isolado removido."
+            if qtd == 1
+            else f"{qtd} vértices isolados removidos."
+        )
+        self.statusBar().showMessage(msg, 4000)
+
     # =========================================================================
     # 4. PERSISTÊNCIA (NOVO, SALVAR JSON, ABRIR JSON, SALVAR MAT ADJ, EXPORTAR PNG)
     # =========================================================================

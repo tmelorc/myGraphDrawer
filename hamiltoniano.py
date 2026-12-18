@@ -4,16 +4,18 @@ import networkx as nx
 
 def resultado_vazio() -> Dict:
     return {
-        "tem_ciclo": False,
+        "tem_ciclo": None,
         "ciclo_vertices": [],
         "ciclo_arestas": [],
-        "tem_caminho": False,
+        "tem_caminho": None,
         "caminho_vertices": [],
         "caminho_arestas": [],
     }
 
 
-def formatar_status(valor: Optional[bool]) -> str:
+def formatar_status(valor: Optional[bool | None]) -> str:
+    if valor == None:
+        return "-"
     if valor is True:
         return "Sim"
     if valor is False:
@@ -40,6 +42,7 @@ def analisar_hamiltoniano(
 
     if n == 0:
         return resultado
+
     if n == 1:
         v0 = next(iter(g.nodes()))
         resultado["tem_caminho"] = True

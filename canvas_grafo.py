@@ -134,6 +134,9 @@ class CanvasGrafo(QWidget):
         self._cor_vertice_alg = QColor("#86efac")
         self._cor_aresta_alg = QColor("#16a34a")
 
+        # Cor extremos de caminho
+        self._cor_extremos = QColor("#fbbf24")  # Âmbar
+
         # Texto dos vértices
         self._cor_texto_vertice_subgrafo = QColor("#14532d")
         # self._cor_texto_vertice_off = QColor("#94a3b8")
@@ -386,6 +389,7 @@ class CanvasGrafo(QWidget):
         self._cores_vertices_alg.clear()
         self._cores_arestas_alg.clear()
         self.update()
+        notificar(self._mensagem_do_modo())
 
     def destacar_arestas_on_off(self, arestas: List[Tuple[int, int]]) -> None:
         self.limpar_selecao()
@@ -428,6 +432,9 @@ class CanvasGrafo(QWidget):
             (caminho[i], caminho[i + 1]) for i in range(len(caminho) - 1)
         ]
         self.destacar_arestas_on_off(arestas_caminho)
+        # Destaca apenas os extremos do caminho (início e fim)
+        self._cores_vertices_alg[caminho[0]] = self._cor_extremos
+        self._cores_vertices_alg[caminho[-1]] = self._cor_extremos
         self.update()
 
     def destacar_caminho_maximo(self, caminho: List[int]) -> None:
@@ -435,6 +442,9 @@ class CanvasGrafo(QWidget):
             (caminho[i], caminho[i + 1]) for i in range(len(caminho) - 1)
         ]
         self.destacar_arestas_on_off(arestas_caminho)
+        # Destaca apenas os extremos do caminho (início e fim)
+        self._cores_vertices_alg[caminho[0]] = self._cor_extremos
+        self._cores_vertices_alg[caminho[-1]] = self._cor_extremos
         self.update()
 
     def destacar_componentes_conexas(self, componentes: List[List[int]]) -> None:
@@ -488,6 +498,27 @@ class CanvasGrafo(QWidget):
         seq = " → ".join(map(str, res["ciclo_vertices"]))
         self.mensagem_status.emit(f"Ciclo Hamiltoniano: {seq}", 0)
 
+    def destacar_ciclo_euleriano(self) -> None:
+        """Destaca o ciclo euleriano armazenado no cache do modelo."""
+
+        if self.modelo.grafo.number_of_nodes() == 0:
+            self.mensagem_status.emit("O grafo está vazio.", 3000)
+            return
+
+        vertices = self.modelo.eulerian_cycle
+
+        if not vertices:
+            self.limpar_destaques_algoritmos()
+            self.mensagem_status.emit(
+                "O grafo não possui Ciclo Euleriano.", 3000
+            )
+            return
+
+        self.destacar_arestas_on_off(vertices)
+
+        seq = " → ".join(map(str, self.modelo.eulerian_cycle))
+        self.mensagem_status.emit(f"Ciclo euleriano: {seq}", 0)
+
     def destacar_caminho_hamiltoniano(self) -> None:
         """Destaca o caminho hamiltoniano armazenado no cache do modelo."""
         res = self.modelo.resultado_hamiltoniano
@@ -509,7 +540,6 @@ class CanvasGrafo(QWidget):
             )
             return
 
-        cor_extremo = QColor("#fbbf24")  # Âmbar
         vertices = res["caminho_vertices"]
 
         # Caso trivial: grafo com apenas 1 vértice (caminho sem arestas)
@@ -525,43 +555,36 @@ class CanvasGrafo(QWidget):
         self.destacar_arestas_on_off(res["caminho_arestas"])
 
         # Destaca apenas os extremos do caminho (início e fim)
-        self._cores_vertices_alg[vertices[0]] = cor_extremo
-        self._cores_vertices_alg[vertices[-1]] = cor_extremo
+        self._cores_vertices_alg[vertices[0]] = self._cor_extremos
+        self._cores_vertices_alg[vertices[-1]] = self._cor_extremos
 
         seq = " → ".join(map(str, res["caminho_vertices"]))
         self.mensagem_status.emit(f"Caminho Hamiltoniano: {seq}", 0)
 
-    # def old_destacar_caminho_hamiltoniano(self) -> None:
-    #     """Busca e destaca visualmente um Caminho Hamiltoniano no grafo atual."""
+    def destacar_caminho_euleriano(self) -> None:
+        """Destaca o caminho euleriano, se houver."""
 
-    #     caminho, status = self.modelo.encontrar_caminho_hamiltoniano()
+        if self.modelo.grafo.number_of_nodes() == 0:
+            self.mensagem_status.emit("O grafo está vazio.", 3000)
+            return
 
-    #     if status == "vazio":
-    #         self.mensagem_status.emit("O grafo está vazio.", 3000)
-    #         return
+        vertices = self.modelo.eulerian_path
 
-    #     if status == "limite_excedido":
-    #         self.mensagem_status.emit(
-    #             "Busca interrompida: limite de operações atingido para este grafo.",
-    #             3000,
-    #         )
-    #         self.update()
-    #         return
+        if not vertices:
+            self.limpar_destaques_algoritmos()
+            self.mensagem_status.emit(
+                "O grafo não possui Caminho Euleriano.", 3000
+            )
+            return
 
-    #     if caminho is None:
-    #         self.mensagem_status.emit(
-    #             "Nenhum Caminho Hamiltoniano encontrado neste grafo.", 3000)
-    #         self.update()
-    #         return
+        self.destacar_arestas_on_off(vertices)
 
-    #     arestas = [(caminho[i], caminho[i+1]) for i in range(len(caminho)-1)]
-    #     self.destacar_arestas_on_off(arestas)
-    #     self.update()
+        # Destaca apenas os extremos do caminho (início e fim)
+        self._cores_vertices_alg[vertices[0][0]] = self._cor_extremos
+        self._cores_vertices_alg[vertices[-1][1]] = self._cor_extremos
 
-    #     tmp_str = "Ciclo" if caminho[0] == caminho[-1] else "Caminho"
-    #     sequencia_str = " → ".join(map(str, caminho))
-    #     self.mensagem_status.emit(
-    #         f"{tmp_str} Hamiltoniano: {sequencia_str}", 0)
+        seq = " → ".join(map(str, vertices))
+        self.mensagem_status.emit(f"Caminho euleriano: {seq}", 0)
 
     def destacar_subgrafo_nao_planar(self) -> None:
         """Destaca as arestas do subgrafo de Kuratowski (se não planar)."""

@@ -1,3 +1,4 @@
+# bug: se é euleriano, ao adicionar mais arestas, não atualiza o ciclo; destaque continua antigo
 # Novo arquivo: SP_FileIcon
 
 # Abrir pasta/arquivo: SP_DialogOpenButton ou SP_DirOpenIcon
@@ -51,6 +52,8 @@ class ModeloGrafo:
         self.has_hamiltonian_path: Optional[bool] = False
         self.hamiltonian_cycle: List[Tuple[int, int]] = []
         self.hamiltonian_path: List[Tuple[int, int]] = []
+        self.eulerian_cycle: List[Tuple[int, int]] = []
+        self.eulerian_path: List[Tuple[int, int]] = []
     # =========================================================================
     # 1. MANIPULAÇÃO DE VÉRTICES E ARESTAS (REGRAS DE GRAFO SIMPLES)
     # =========================================================================
@@ -90,6 +93,18 @@ class ModeloGrafo:
             self.posicoes.pop(vid, None)
             return True
         return False
+
+    def remover_vertices_isolados(self) -> List[int]:
+        """Remove todos os vértices de grau 0 e retorna a lista de IDs removidos."""
+        isolados = list(nx.isolates(self.grafo))
+        for vid in isolados:
+            self.remover_vertice(vid)
+
+        # Se todos os vértices eram isolados, reseta o contador de IDs
+        if isolados and self.grafo.number_of_nodes() == 0:
+            self.limpar()
+
+        return isolados
 
     def adicionar_aresta(self, u: int, v: int) -> bool:
         """
@@ -288,7 +303,7 @@ class ModeloGrafo:
     @registrar_metrica("Conexo")
     def metrica_conexo(self) -> str:
         if self.grafo.number_of_nodes() == 0:
-            return "Vazio"
+            return "-"
         return "Sim" if nx.is_connected(self.grafo) else "Não"
 
     @registrar_metrica("Componentes Conexas")
@@ -304,6 +319,9 @@ class ModeloGrafo:
     @registrar_metrica("Planar")
     def metrica_planar(self) -> str:
         self.sub_grafo_nao_planar = None
+
+        if self.grafo.number_of_nodes() == 0:
+            return "-"
 
         if self.grafo.number_of_nodes() < 5:
             return "Sim"
@@ -321,30 +339,50 @@ class ModeloGrafo:
 
         return "Sim" if eh_planar else "Não"
 
-    @registrar_metrica("Caminho Hamiltoniano")
+    @registrar_metrica("Euleriano (somente caminho)")
+    def metrica_semieuleriano(self) -> str:
+        """G is semi-Eulerian if it has an Eulerian path but no Eulerian circuit."""
+        if self.grafo.number_of_nodes() < 2:
+            return "-"
+
+        if nx.is_semieulerian(self.grafo):
+            self.eulerian_path = list(nx.eulerian_path(self.grafo))
+            return "Sim"
+
+        self.eulerian_path = []
+        return "Não"
+
+    @registrar_metrica("Euleriano (ciclo)")
+    def metrica_euleriano(self) -> str:
+        """A graph is Eulerian if it has an Eulerian circuit. An Eulerian circuit is a closed walk that includes each edge of a graph exactly once."""
+        if self.grafo.number_of_nodes() < 2:
+            return "-"
+
+        if nx.is_eulerian(self.grafo):
+            self.eulerian_cycle = list(nx.eulerian_circuit(self.grafo))
+            return "Sim"
+
+        self.eulerian_cycle = []
+        return "Não"
+
+    @registrar_metrica("Hamiltoniano (caminho)")
     def metrica_hamiltoniano(self) -> str:
         return formatar_status(self.has_hamiltonian_path)
 
-    @registrar_metrica("Ciclo Hamiltoniano")
+    @registrar_metrica("Hamiltoniano (ciclo)")
     def metrica_ciclo_hamiltoniano(self) -> str:
         return formatar_status(self.has_hamiltonian_cycle)
-
-    @registrar_metrica("Euleriano")
-    def metrica_euleriano(self) -> str:
-        if self.grafo.number_of_nodes() == 0:
-            return "Não"
-        return "Sim" if nx.is_eulerian(self.grafo) else "Não"
 
     @registrar_metrica("Árvore")
     def metrica_arvore(self) -> str:
         if self.grafo.number_of_nodes() == 0:
-            return "Não"
+            return "-"
         return "Sim" if nx.is_tree(self.grafo) else "Não"
 
     @registrar_metrica("Bipartido")
     def metrica_bipartido(self) -> str:
         if self.grafo.number_of_nodes() == 0:
-            return "Sim"
+            return "-"
         return "Sim" if nx.is_bipartite(self.grafo) else "Não"
 
     # =========================================================================
