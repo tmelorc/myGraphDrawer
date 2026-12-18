@@ -82,13 +82,6 @@ class CanvasGrafo(QWidget):
         self._cores_vertices_alg: Dict[int, QColor] = {}
         self._cores_arestas_alg: Dict[Tuple[int, int], QColor] = {}
 
-        # Estado da animação de percurso em caminhos
-        self._caminho_animavel: List[int] = []
-        self._pos_ponto_animado: Optional[Tuple[float, float]] = None
-        self._animacao_caminho: Optional[QVariantAnimation] = None
-        self._cor_ponto_animado = QColor("#dc2626")  # Vermelho vibrante
-        self._pen_borda_ponto_animado = QPen(QColor("#ffffff"), 2.5)
-
         # Recursos gráficos pré-alocados: cores, linhas, fontes
         self._cor_fundo = QColor("#ffffff")
         # Grade de fundo
@@ -153,6 +146,14 @@ class CanvasGrafo(QWidget):
         self._cor_texto_vertice_off = QColor("#ffffff")
 
         self._cores_textos_alg: dict[int, QColor] = {}
+
+        # Estado da animação de percurso em caminhos
+        self._caminho_animavel: List[int] = []
+        self._pos_ponto_animado: Optional[Tuple[float, float]] = None
+        self._animacao_caminho: Optional[QVariantAnimation] = None
+        self._cor_ponto_animado = QColor("#fde047")
+        self._pen_borda_ponto_animado = QPen(QColor("#0f172a"), 2.0)
+        # self._pen_borda_ponto_animado = QPen(QColor("#000000"), 2.5)
 
         # Estilo de traços
         self._pen_aresta = QPen(
@@ -876,7 +877,7 @@ class CanvasGrafo(QWidget):
         # 3. Ponto animado percorrendo o caminho destacado
         if self._pos_ponto_animado is not None:
             px, py = self._pos_ponto_animado
-            raio_ponto = 9
+            raio_ponto = self.RAIO_VERTICE // 2
             painter.setBrush(self._cor_ponto_animado)
             painter.setPen(self._pen_borda_ponto_animado)
             painter.drawEllipse(
