@@ -1,3 +1,4 @@
+# bug: com o pause, ao mover o grafo, o ponto pausado não se move, somente após o play
 # todo: se aresta está selecionada, ao destacar como adjacente em um vértice, colorir a aresta selecionada como as demais adjacentes, voltando à cor de seleção após tirar o mouse do vértice.
 # todo: manter o destaque do subgrafo K_{3,3} ou k_5 quando deletar algo.
 
@@ -149,9 +150,11 @@ class CanvasGrafo(QWidget):
 
         # Estado da animação de percurso em caminhos
         self._caminho_animavel: List[int] = []
-        self._pos_ponto_animado: Optional[Tuple[float, float]] = None
+        # self._pos_ponto_animado: Optional[Tuple[float, float]] = None
+        self._progresso_animacao: Optional[float] = None
         self._animacao_caminho: Optional[QVariantAnimation] = None
-        self._cor_ponto_animado = QColor("#fde047")
+        # self._cor_ponto_animado = QColor("#fde047")
+        self._cor_ponto_animado = QColor("#facc15")
         self._pen_borda_ponto_animado = QPen(QColor("#0f172a"), 2.0)
         # self._pen_borda_ponto_animado = QPen(QColor("#000000"), 2.5)
 
@@ -188,6 +191,33 @@ class CanvasGrafo(QWidget):
     # =================================================================
     # 1. CONTROLE DE MODOS E SELEÇÃO
     # =================================================================
+
+    def _calcular_posicao_ponto_animado(self) -> Optional[Tuple[float, float]]:
+        """Calcula a posição (x, y) atual do ponto animado a partir do progresso."""
+        if self._progresso_animacao is None:
+            return None
+
+        vertices = [
+            v for v in self._caminho_animavel if v in self.modelo.posicoes]
+        if len(vertices) < 2:
+            return None
+
+        num_arestas = len(vertices) - 1
+        progresso = max(
+            0.0, min(float(self._progresso_animacao), float(num_arestas)))
+
+        if progresso >= num_arestas:
+            return self.modelo.posicoes.get(vertices[-1])
+
+        idx = int(progresso)
+        t = progresso - idx
+        u, v = vertices[idx], vertices[idx + 1]
+        if u not in self.modelo.posicoes or v not in self.modelo.posicoes:
+            return None
+
+        x0, y0 = self.modelo.posicoes[u]
+        x1, y1 = self.modelo.posicoes[v]
+        return (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
 
     def definir_modo(self, modo: str, _preservar_retorno_ctrl_a: bool = False) -> None:
         """Define o modo de interação do canvas ('vertice' ou 'aresta' ou 'poligonal' ou 'simplificar' ou 'dividir')."""
@@ -642,8 +672,8 @@ class CanvasGrafo(QWidget):
         if self._animacao_caminho is not None:
             self._animacao_caminho.stop()
             self._animacao_caminho = None
-        if self._pos_ponto_animado is not None:
-            self._pos_ponto_animado = None
+        if self._progresso_animacao is not None:
+            self._progresso_animacao = None
             self.update()
         self.animacao_estado_alterado.emit("parada")
 
@@ -674,6 +704,7 @@ class CanvasGrafo(QWidget):
 
         ms_por_aresta = max(50, int(ms_por_aresta)) if not isinstance(
             ms_por_aresta, bool) else 650
+
         self.parar_animacao_caminho()
 
         num_arestas = len(vertices) - 1
@@ -686,25 +717,27 @@ class CanvasGrafo(QWidget):
         animacao.setEasingCurve(QEasingCurve.Type.Linear)
 
         def _atualizar_frame(progresso: float) -> None:
-            if progresso >= num_arestas:
-                vid_fim = vertices[-1]
-                self._pos_ponto_animado = self.modelo.posicoes.get(vid_fim)
-            else:
-                idx = int(progresso)
-                t = progresso - idx
-                u, v = vertices[idx], vertices[idx + 1]
-                if u in self.modelo.posicoes and v in self.modelo.posicoes:
-                    x0, y0 = self.modelo.posicoes[u]
-                    x1, y1 = self.modelo.posicoes[v]
-                    self._pos_ponto_animado = (
-                        x0 + (x1 - x0) * t,
-                        y0 + (y1 - y0) * t,
-                    )
+            # if progresso >= num_arestas:
+            #     vid_fim = vertices[-1]
+            #     self._pos_ponto_animado = self.modelo.posicoes.get(vid_fim)
+            # else:
+            #     idx = int(progresso)
+            #     t = progresso - idx
+            #     u, v = vertices[idx], vertices[idx + 1]
+            #     if u in self.modelo.posicoes and v in self.modelo.posicoes:
+            #         x0, y0 = self.modelo.posicoes[u]
+            #         x1, y1 = self.modelo.posicoes[v]
+            #         self._pos_ponto_animado = (
+            #             x0 + (x1 - x0) * t,
+            #             y0 + (y1 - y0) * t,
+            #         )
+            self._progresso_animacao = float(progresso)
             self.update()
 
         def _ao_finalizar() -> None:
             self._animacao_caminho = None
-            self._pos_ponto_animado = None
+            # self._pos_ponto_animado = None
+            self._progresso_animacao = None
             self.animacao_estado_alterado.emit("parada")
             self.update()
 
@@ -713,7 +746,8 @@ class CanvasGrafo(QWidget):
 
         self._animacao_caminho = animacao
         # Posição inicial imediata antes do primeiro tick
-        self._pos_ponto_animado = self.modelo.posicoes[vertices[0]]
+        # self._pos_ponto_animado = self.modelo.posicoes[vertices[0]]
+        self._progresso_animacao = 0.0
         self.animacao_estado_alterado.emit("tocando")
         self.update()
         animacao.start()
@@ -875,8 +909,9 @@ class CanvasGrafo(QWidget):
                              Qt.AlignmentFlag.AlignCenter, str(vid))
 
         # 3. Ponto animado percorrendo o caminho destacado
-        if self._pos_ponto_animado is not None:
-            px, py = self._pos_ponto_animado
+        pos_ponto = self._calcular_posicao_ponto_animado()
+        if pos_ponto is not None:
+            px, py = pos_ponto
             raio_ponto = self.RAIO_VERTICE // 2
             painter.setBrush(self._cor_ponto_animado)
             painter.setPen(self._pen_borda_ponto_animado)
