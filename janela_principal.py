@@ -1,13 +1,14 @@
 # todo: criar ação G.remove_nodes_from(list(nx.isolates(G)))
 # todo: modo simplificar: cursor borracha
 # todo: modo dividir: cursor tesoura
+# bug: simplificar grafo parece não funcionar
 
 import numpy as np
 import sys
-from typing import List
+from typing import List, Optional
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect
+from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect, QSettings
 from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen, QUndoStack
 from PyQt6.QtSvg import QSvgRenderer
 
@@ -252,6 +253,11 @@ class JanelaPrincipal(QMainWindow):
         self.splitter.setCollapsible(0, False)
         self.splitter.setCollapsible(1, True)
         self.setCentralWidget(self.splitter)
+
+        self._max_recentes = 10
+        # self._settings = QSettings("myGraphDrawer", "Editor de Grafos")
+        self._settings = QSettings(
+            QSettings.Format.IniFormat, QSettings.Scope.UserScope, "myGraphDrawer", "config")
 
         self._criar_icones()
         self._criar_acoes()
@@ -581,6 +587,9 @@ class JanelaPrincipal(QMainWindow):
         menu_arquivo.addAction(self.acao_abrir)
         menu_arquivo.addAction(self.acao_salvar)
         menu_arquivo.addAction(self.acao_salvar_como)
+        # Menu Arquivos Recentes
+        self.menu_recentes = menu_arquivo.addMenu("Arquivos recentes")
+        self._atualizar_menu_recentes()
         menu_arquivo.addSeparator()
         menu_arquivo.addAction(self.acao_exportar_csv)
         menu_arquivo.addAction(self.acao_exportar_png)
@@ -697,6 +706,61 @@ class JanelaPrincipal(QMainWindow):
                 border: none;
             }
             """)
+
+    def _obter_recentes(self) -> list[str]:
+        lista = self._settings.value("arquivos_recentes", [], type=list)
+        return [str(p) for p in lista if p]
+
+    def _adicionar_recente(self, caminho: str) -> None:
+        caminho = str(Path(caminho).resolve())
+        recentes = self._obter_recentes()
+
+        # Remove duplicata (se já existir) e coloca no topo
+        if caminho in recentes:
+            recentes.remove(caminho)
+        recentes.insert(0, caminho)
+        recentes = recentes[: self._max_recentes]
+
+        self._settings.setValue("arquivos_recentes", recentes)
+        self._atualizar_menu_recentes()
+
+    def _limpar_recentes(self) -> None:
+        self._settings.remove("arquivos_recentes")
+        self._atualizar_menu_recentes()
+
+    def _atualizar_menu_recentes(self) -> None:
+        self.menu_recentes.clear()
+        recentes = self._obter_recentes()
+
+        if not recentes:
+            acao_vazio = self.menu_recentes.addAction(
+                "(Nenhum arquivo recente)")
+            acao_vazio.setEnabled(False)
+            return
+
+        for i, caminho in enumerate(recentes, start=1):
+            nome = Path(caminho).name
+            acao = self.menu_recentes.addAction(f"&{i} {nome}")
+            # mostra o caminho completo ao passar o mouse
+            acao.setToolTip(caminho)
+            acao.triggered.connect(
+                lambda _, c=caminho: self._abrir_arquivo_recente(c))
+
+        self.menu_recentes.addSeparator()
+        acao_limpar = self.menu_recentes.addAction("Limpar lista")
+        acao_limpar.triggered.connect(self._limpar_recentes)
+
+    def _abrir_arquivo_recente(self, caminho: str) -> None:
+        if not Path(caminho).exists():
+            self.statusBar().showMessage(
+                f"Arquivo não encontrado: {caminho}", 4000)
+            recentes = [p for p in self._obter_recentes() if p != caminho]
+            self._settings.setValue("arquivos_recentes", recentes)
+            self._atualizar_menu_recentes()
+            return
+
+        self.abrir_json(caminho=caminho)
+        self._adicionar_recente(caminho)
 
     # =========================================================================
     # 2. PAINEL LATERAL DE ANÁLISE E MATRIZES
@@ -1244,6 +1308,7 @@ class JanelaPrincipal(QMainWindow):
             self._arquivo_atual = caminho
             self._ultimo_diretorio = Path(caminho).parent
             self._atualizar_titulo()
+            self._adicionar_recente(caminho)
 
             notificar_sequencia(
                 Mensagem.SALVAR_GRAFO,
@@ -1255,15 +1320,18 @@ class JanelaPrincipal(QMainWindow):
                 self, "Erro ao Salvar", f"Não foi possível salvar o arquivo:\n{exc}"
             )
 
-    def abrir_json(self) -> None:
-        caminho, _ = QFileDialog.getOpenFileName(
-            self,
-            "Abrir Grafo JSON",
-            str(self._ultimo_diretorio),
-            "Arquivos JSON (*.json)",
-        )
+    def abrir_json(self, caminho: Optional[str]) -> None:
         if not caminho:
-            return
+            caminho, _ = QFileDialog.getOpenFileName(
+                self,
+                "Abrir Grafo JSON",
+                str(self._ultimo_diretorio),
+                "Arquivos JSON (*.json)",
+            )
+            if not caminho:
+                return
+        else:
+            caminho = caminho
 
         try:
             self.undo_stack.clear()
@@ -1272,6 +1340,7 @@ class JanelaPrincipal(QMainWindow):
             self._arquivo_atual = caminho
             self._ultimo_diretorio = Path(caminho).parent
             self._atualizar_titulo()
+            self._adicionar_recente(caminho)
 
             notificar_sequencia(
                 Mensagem.ABRIR_GRAFO,
