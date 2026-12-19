@@ -1,9 +1,11 @@
 # bug: com o pause, ao mover o grafo, o ponto pausado não se move, somente após o play
 # todo: se aresta está selecionada, ao destacar como adjacente em um vértice, colorir a aresta selecionada como as demais adjacentes, voltando à cor de seleção após tirar o mouse do vértice.
 # todo: manter o destaque do subgrafo K_{3,3} ou k_5 quando deletar algo.
+# todo: melhorar o undo/redo, pois no modo poligonal, volta de um em um. decidir o que fazer
 
 import math
 import networkx as nx
+from contextlib import contextmanager
 from typing import Dict, List, Optional, Set, Tuple
 from PyQt6.QtCore import Qt, QPointF, pyqtSignal, QEasingCurve, QVariantAnimation, QAbstractAnimation
 from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen
@@ -27,6 +29,7 @@ class CanvasGrafo(QWidget):
     caminho_animavel_alterado = pyqtSignal(bool)
     animacao_estado_alterado = pyqtSignal(
         str)  # "parada", "tocando", "pausada"
+    alteracao_concluida = pyqtSignal(dict, str)  # (estado_antes, descricao)
 
     RAIO_VERTICE = 20
     TOLERANCIA_ARESTA = 8.0
@@ -46,6 +49,9 @@ class CanvasGrafo(QWidget):
         self.modo_poligonal: bool = False
         self.modo_simplificar: bool = False
         self.modo_dividir: bool = False
+
+        # Undo
+        self._estado_antes_arraste: Optional[dict] = None
 
         self._vertice_hover: Optional[int] = None
         self._aresta_hover: Optional[Tuple[int, int]] = None
@@ -322,10 +328,14 @@ class CanvasGrafo(QWidget):
     # =================================================================
     # 2. OPERAÇÕES NO GRAFO
     # =================================================================
+        # with self._com_undo("Adicionar vértice"):
+        #     self.modelo.adicionar_vertice(x, y)
 
     def criar_vertice(self, x: float, y: float, notificar_status: bool = True) -> int:
 
-        vid = self.modelo.adicionar_vertice(x, y)
+        with self._com_undo("Adicionar vértice"):
+            vid = self.modelo.adicionar_vertice(x, y)
+        # vid = self.modelo.adicionar_vertice(x, y)
         self.grafo_alterado.emit()
         self.update()
         if notificar_status:
@@ -334,7 +344,8 @@ class CanvasGrafo(QWidget):
         return vid
 
     def criar_aresta(self, u: int, v: int) -> bool:
-        criada = self.modelo.adicionar_aresta(u, v)
+        with self._com_undo("Adicionar aresta"):
+            criada = self.modelo.adicionar_aresta(u, v)
         if criada:
             self.grafo_alterado.emit()
             self.update()
@@ -347,17 +358,18 @@ class CanvasGrafo(QWidget):
         if not self._vertices_selecionados and not self._arestas_selecionadas:
             return
 
-        # 1. Remove arestas selecionadas primeiro (que ainda existam)
-        for u, v in list(self._arestas_selecionadas):
-            if self.modelo.grafo.has_edge(u, v):
-                self.modelo.remover_aresta(u, v)
+        with self._com_undo("Excluir selecionados"):
+            # 1. Remove arestas selecionadas primeiro (que ainda existam)
+            for u, v in list(self._arestas_selecionadas):
+                if self.modelo.grafo.has_edge(u, v):
+                    self.modelo.remover_aresta(u, v)
 
-        # 2. Remove vértices selecionados (o NetworkX remove arestas incidentes automaticamente)
-        for vid in list(self._vertices_selecionados):
-            if self._origem_aresta == vid:
-                self._origem_aresta = None
-            if vid in self.modelo.grafo:
-                self.modelo.remover_vertice(vid)
+            # 2. Remove vértices selecionados (o NetworkX remove arestas incidentes automaticamente)
+            for vid in list(self._vertices_selecionados):
+                if self._origem_aresta == vid:
+                    self._origem_aresta = None
+                if vid in self.modelo.grafo:
+                    self.modelo.remover_vertice(vid)
 
         self.limpar_selecao()
         self._vertice_hover = None
@@ -415,9 +427,7 @@ class CanvasGrafo(QWidget):
             pos_nx,
             largura=float(max(400, self.width())),
             altura=float(max(300, self.height())))
-        # for vid, (x, y) in pos.items():
-        #     self.modelo.atualizar_posicao(vid, x, y)
-        # self.update()
+
         self.animar_para_layout(pos, duracao_ms=500)
 
         self.mensagem_status.emit(f"Layout '{nome}' aplicado.", 3000)
@@ -1049,17 +1059,6 @@ class CanvasGrafo(QWidget):
                     if self._origem_aresta_recem_criada:
                         self._remover_vertice_temporario(self._origem_aresta)
 
-                        # voltar se der erro
-                        # vid_removido = self._origem_aresta
-                        # self.modelo.remover_vertice(vid_removido)
-                        # if vid_removido == self.modelo._proximo_id - 1:
-                        #     self.modelo._proximo_id -= 1
-                        # if self._vertice_hover == vid_removido:
-                        #     self._vertice_hover = None
-                        #     self.vertice_hover_alterado.emit(None)
-                        # self.limpar_selecao()
-                        # self.grafo_alterado.emit()
-
                     self._origem_aresta = None
                     self._origem_aresta_recem_criada = False
                     self._mostrar_mensagem_do_modo()
@@ -1227,6 +1226,7 @@ class CanvasGrafo(QWidget):
 
         # Clicou no vazio: cria vértice e o seleciona isoladamente
         self.limpar_selecao()
+
         novo_vid = self.criar_vertice(x, y)
         self._vertices_selecionados.add(novo_vid)
         self._vertice_hover = novo_vid
@@ -1456,31 +1456,34 @@ class CanvasGrafo(QWidget):
         self,
         novo_grafo,
         duracao_ms: int = 500,
+        registrar_undo: bool = True,
+        # descricao: str = "Aplicar layout",
     ) -> None:
         """
         Anima suavemente a transição das posições dos vértices (e consequentemente
         das arestas) do grafo atual para as posições de um novo grafo isomorfo.
 
         Args:
-            novo_grafo: Instância do modelo com as novas coordenadas dos vértices
-                        (ou dict {id_vertice: (x, y)}).
+            novo_grafo: Instância do modelo com as novas coordenadas dos vértices (ou dict {id_vertice: (x, y)}).
             duracao_ms: Duração total da animação em milissegundos.
+            registrar_undo:
         """
+
         # 1. Interrompe qualquer animação de layout anterior ainda em andamento
         if getattr(self, "_animacao_layout", None) is not None:
             self._animacao_layout.stop()
+
+        estado_antes = self.modelo.capturar_estado() if registrar_undo else None
 
         # 2. Extrai o mapa de posições destino {vid: (x_final, y_final)}
         posicoes_finais: dict[int, tuple[float, float]] = {}
         if isinstance(novo_grafo, dict):
             posicoes_finais = dict(novo_grafo)
         elif hasattr(novo_grafo, "vertices"):
-            # Adapte conforme a estrutura de vertices do seu ModeloGrafo:
-            # Caso A: dict {vid: (x, y)} ou {vid: QPointF}
-            # Caso B: dict {vid: objeto_vertice} com atributos .x e .y
             for vid, dados in novo_grafo.vertices.items():
                 if isinstance(dados, (tuple, list)):
-                    posicoes_finais[vid] = (float(dados[0]), float(dados[1]))
+                    posicoes_finais[vid] = (
+                        float(dados[0]), float(dados[1]))
                 elif hasattr(dados, "x") and hasattr(dados, "y"):
                     posicoes_finais[vid] = (float(dados.x), float(dados.y))
 
@@ -1520,6 +1523,16 @@ class CanvasGrafo(QWidget):
             for vid, (x1, y1) in posicoes_finais.items():
                 if vid in posicoes_iniciais:
                     self._definir_posicao_vertice(vid, x1, y1)
+
+            self._animacao_layout = None
+            if (
+                registrar_undo
+                and estado_antes is not None
+                and estado_antes["posicoes"] != self.modelo.posicoes
+            ):
+                self.alteracao_concluida.emit(estado_antes, "Aplicar layout")
+
+            self.grafo_alterado.emit()
             self.update()
 
         animacao.valueChanged.connect(_atualizar_quadro)
@@ -1567,3 +1580,17 @@ class CanvasGrafo(QWidget):
 
     def _normalizar_aresta(self, u: int, v: int) -> tuple[int, int]:
         return (u, v) if u < v else (v, u)
+
+    @contextmanager
+    def _com_undo(self, descricao: str):
+        estado_antes = self.modelo.capturar_estado()
+        try:
+            yield
+        finally:
+            estado_depois = self.modelo.capturar_estado()
+            if (
+                estado_antes["posicoes"] != estado_depois["posicoes"]
+                or set(estado_antes["grafo"].nodes) != set(estado_depois["grafo"].nodes)
+                or set(estado_antes["grafo"].edges) != set(estado_depois["grafo"].edges)
+            ):
+                self.alteracao_concluida.emit(estado_antes, descricao)

@@ -547,6 +547,28 @@ class ModeloGrafo:
             return True
         return False
 
+    def capturar_estado(self) -> dict:
+        """Retorna uma cópia leve do estado atual do grafo para Undo/Redo."""
+        return {
+            "grafo": self.grafo.copy(),
+            "posicoes": dict(self.posicoes),
+            "proximo_id": self._proximo_id,
+        }
+
+    def restaurar_estado(self, estado: dict) -> None:
+        """Restaura o grafo a partir de um snapshot gerado por capturar_estado()."""
+        self.grafo = estado["grafo"].copy()
+        self.posicoes = dict(estado["posicoes"])
+        self._proximo_id = estado["proximo_id"]
+        # Limpa caches de algoritmos para evitar dados desatualizados
+        self.resultado_hamiltoniano: Dict[str, Any] = resultado_vazio()
+        self.has_hamiltonian_cycle: Optional[bool] = False
+        self.has_hamiltonian_path: Optional[bool] = False
+        self.hamiltonian_cycle: List[Tuple[int, int]] = []
+        self.hamiltonian_path: List[Tuple[int, int]] = []
+        self.eulerian_cycle: List[Tuple[int, int]] = []
+        self.eulerian_path: List[Tuple[int, int]] = []
+
 
 def parsear_texto_matriz(texto: str) -> np.ndarray:
     """

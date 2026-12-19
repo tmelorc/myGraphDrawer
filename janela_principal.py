@@ -8,7 +8,7 @@ from typing import List
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect
-from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen
+from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen, QUndoStack
 from PyQt6.QtSvg import QSvgRenderer
 
 
@@ -41,7 +41,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-
+from undo import ComandoSnapshotGrafo
 from canvas_grafo import CanvasGrafo
 from modelo_grafo import ModeloGrafo, parsear_texto_matriz
 from gerador_grafos import GerenciadorGrafosPredefinidos, normalizar_layout
@@ -202,6 +202,9 @@ class JanelaPrincipal(QMainWindow):
         self.modelo = ModeloGrafo()
         self.cena = CanvasGrafo(self.modelo, self)
 
+        self.undo_stack = QUndoStack(self)
+        self.undo_stack.setUndoLimit(30)
+
         self._arquivo_atual: str = ""
         self._ultimo_diretorio: Path = Path.cwd()
 
@@ -265,12 +268,27 @@ class JanelaPrincipal(QMainWindow):
         self.cena.animacao_estado_alterado.connect(
             self._ao_alterar_estado_animacao
         )
+        self.cena.alteracao_concluida.connect(self._registrar_undo)
 
         # atalho_nao_planar = QShortcut(QKeySequence("Ctrl+K"), self)
         # atalho_nao_planar.activated.connect(self.canvas.destacar_subgrafo_nao_planar)
 
         self._definir_modo_inicial()
         self.atualizar_painel_analise()
+
+    def _registrar_undo(
+        self, estado_antes: dict, descricao: str
+    ) -> None:
+        """Registra uma alteração já concluída no modelo na pilha de Undo/Redo."""
+        estado_depois = self.modelo.capturar_estado()
+        cmd = ComandoSnapshotGrafo(
+            self.modelo,
+            self.cena,
+            estado_antes,
+            estado_depois,
+            descricao,
+        )
+        self.undo_stack.push(cmd)
 
     def event(self, event) -> bool:
         if event.type() == QEvent.Type.StatusTip:
@@ -299,6 +317,12 @@ class JanelaPrincipal(QMainWindow):
             "exportar": estilo.standardIcon(sp.SP_DriveFDIcon),
 
             # Edição e histórico
+            "desfazer": QIcon.fromTheme(
+                "edit-undo", estilo.standardIcon(sp.SP_ArrowBack)
+            ),
+            "refazer": QIcon.fromTheme(
+                "edit-redo", estilo.standardIcon(sp.SP_ArrowForward)
+            ),
             "modo_selecao": carregar_icone_app(SVG_MODO_SELECAO),
             "modo_vertice": carregar_icone_app(SVG_MODO_VERTICE),
             "modo_aresta": carregar_icone_app(SVG_MODO_ARESTA),
@@ -340,6 +364,20 @@ class JanelaPrincipal(QMainWindow):
         self.acao_sair = QAction("Sair", self)
 
         # Ações do Menu Editar
+        # self.acao_desfazer = self.undo_stack.createUndoAction(self, "Desfazer")
+        # self.acao_desfazer.setShortcut(QKeySequence.StandardKey.Undo)
+
+        # self.acao_refazer = self.undo_stack.createRedoAction(self, "Refazer")
+        # self.acao_refazer.setShortcut(QKeySequence.StandardKey.Redo)
+
+        self.acao_desfazer = self.undo_stack.createUndoAction(self, "Desfazer")
+        self.acao_desfazer.setIcon(self.icones["desfazer"])
+        self.acao_desfazer.setShortcut(QKeySequence.StandardKey.Undo)
+
+        self.acao_refazer = self.undo_stack.createRedoAction(self, "Refazer")
+        self.acao_refazer.setIcon(self.icones["refazer"])
+        self.acao_refazer.setShortcut(QKeySequence.StandardKey.Redo)
+
         self.acao_selecionar_tudo = QAction("Selecionar Tudo", self)
         self.acao_excluir = QAction(
             self.icones["excluir"], "Excluir Selecionado", self)
@@ -551,6 +589,10 @@ class JanelaPrincipal(QMainWindow):
 
         # MENU Editar
         menu_editar = barra_menu.addMenu("&Editar")
+        menu_editar.addAction(self.acao_desfazer)
+        menu_editar.addAction(self.acao_refazer)
+        menu_editar.addSeparator()
+
         menu_editar.addAction(self.acao_selecionar_tudo)
         menu_editar.addAction(self.acao_limpar_destaques)
         menu_editar.addAction(self.acao_excluir)
@@ -610,6 +652,9 @@ class JanelaPrincipal(QMainWindow):
         toolbar_buttons.addAction(self.acao_novo)
         toolbar_buttons.addAction(self.acao_abrir)
         toolbar_buttons.addAction(self.acao_salvar)
+        toolbar_buttons.addSeparator()
+        toolbar_buttons.addAction(self.acao_desfazer)
+        toolbar_buttons.addAction(self.acao_refazer)
         toolbar_buttons.addSeparator()
 
         toolbar = QToolBar("Ferramentas Principais", self)
@@ -1069,6 +1114,7 @@ class JanelaPrincipal(QMainWindow):
         )
 
     def simplificar_grafo(self) -> None:
+        self._registrar_undo(estado_antes, "Simplificar Grafo")
         nodes = list(self.modelo.grafo.nodes())
         simplificado = False
         num_v = len(nodes)
@@ -1093,6 +1139,7 @@ class JanelaPrincipal(QMainWindow):
             self.statusBar().showMessage("Nenhum vértice isolado encontrado.", 3000)
             return
 
+        self._registrar_undo(estado_antes, "Remover vértices isolados")
         self.cena.reconstruir_do_modelo()
         qtd = len(removidos)
         msg = (
@@ -1219,6 +1266,7 @@ class JanelaPrincipal(QMainWindow):
             return
 
         try:
+            self.undo_stack.clear()
             self.modelo.carregar_json(caminho)
             self.cena.reconstruir_do_modelo()
             self._arquivo_atual = caminho
