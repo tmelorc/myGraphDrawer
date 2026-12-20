@@ -1,4 +1,4 @@
-# todo: criar ação G.remove_nodes_from(list(nx.isolates(G)))
+# todo: ao sair com ctrl+q avisar se não salvo
 # todo: modo simplificar: cursor borracha
 # todo: modo dividir: cursor tesoura
 # bug: simplificar grafo parece não funcionar
@@ -67,6 +67,7 @@ LIMITE_VERTICES_MATRIZ = 60
 BASE_DIR = Path(__file__).resolve().parent
 PASTA_ICONES = BASE_DIR / "assets"
 
+ICON_SIZE = 28
 SVG_MODO_SELECAO = "icone_modo_selecao"
 SVG_MODO_VERTICE = "icone_modo_vertice"
 SVG_MODO_ARESTA = "icone_modo_aresta"
@@ -78,6 +79,7 @@ SVG_NOVO_GRAFO = "icone_novo_grafo"
 SVG_ABRIR_GRAFO = "icone_abrir_grafo"
 SVG_SALVAR_GRAFO = "icone_salvar_grafo"
 SVG_GRADE = "icone_grade"
+SVG_CENTRALIZAR = "icone_centralizar"
 
 
 class _HandlePilula(QSplitterHandle):
@@ -350,6 +352,7 @@ class JanelaPrincipal(QMainWindow):
             "cancelar": estilo.standardIcon(sp.SP_DialogCancelButton),
             "excluir": estilo.standardIcon(sp.SP_DialogDiscardButton),
             "grade": carregar_icone_app(SVG_GRADE),
+            "centralizar": carregar_icone_app(SVG_CENTRALIZAR),
 
             # Algoritmos, visualização e diagnóstico
             "executar": estilo.standardIcon(sp.SP_MediaPlay),
@@ -403,6 +406,7 @@ class JanelaPrincipal(QMainWindow):
         self.acao_limpar_destaques = QAction(
             self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
 
+        # Ações de zoom
         self.acao_resetar_zoom = QAction(QIcon.fromTheme(
             "zoom-original"), "Resetar zoom (100%)", self)
         self.acao_resetar_zoom.setShortcut(QKeySequence("Ctrl+0"))
@@ -413,27 +417,25 @@ class JanelaPrincipal(QMainWindow):
         self.acao_zoom_in = QAction(QIcon.fromTheme(
             "zoom-in"), "Aumentar zoom", self)
         self.acao_zoom_in.setShortcut(QKeySequence("Ctrl++"))
+        self.acao_zoom_in.setShortcut(QKeySequence("Ctrl+="))
         self.acao_zoom_in.setToolTip("Aumentar zoom (Ctrl++)")
         self.acao_zoom_in.triggered.connect(lambda: self.cena.zoom_in())
         self.addAction(self.acao_zoom_in)
 
         self.acao_zoom_out = QAction(QIcon.fromTheme(
             "zoom-out"), "Aumentar zoom", self)
-        self.acao_zoom_out.setShortcut(QKeySequence("Ctrl++"))
-        self.acao_zoom_out.setToolTip("Aumentar zoom (Ctrl++)")
+        self.acao_zoom_out.setShortcut(QKeySequence("Ctrl+-"))
+        self.acao_zoom_out.setToolTip("Aumentar zoom (Ctrl+-)")
         self.acao_zoom_out.triggered.connect(lambda: self.cena.zoom_out())
         self.addAction(self.acao_zoom_out)
 
-        self.acao_centralizar = QAction(
-            # ícone padrão do tema (opcional)
-            QIcon.fromTheme("zoom-fit-best"),
-            "Centralizar grafo",
-            self,
-        )
-        self.acao_centralizar.setShortcut(QKeySequence("Home"))
-        self.acao_centralizar.setToolTip(
-            "Centralizar visualização do grafo (Home)")
-        self.acao_centralizar.triggered.connect(self.cena.centralizar_grafo)
+        self.acao_fit = QAction(QIcon.fromTheme(
+            "zoom-fit-best"), "Ajustar à tela", self)
+        # ou F / Home, como preferir
+        self.acao_fit.setShortcut(QKeySequence("Ctrl+Shift+0"))
+        self.acao_fit.setToolTip("Ajustar o grafo ao tamanho do canvas")
+        self.acao_fit.triggered.connect(lambda: self.cena.ajustar_ao_canvas())
+        self.addAction(self.acao_fit)
 
         # Modos de edição: mutuamente exclusivos, como botões de rádio
         self.acao_modo_selecao = QAction(
@@ -546,6 +548,19 @@ class JanelaPrincipal(QMainWindow):
             lambda _checked=False:
             self.cena.alternar_play_pause_caminho()
         )
+
+        # Ação de centralizar grafo no canvas
+        self.acao_centralizar = QAction(
+            # ícone padrão do tema (opcional)
+            # QIcon.fromTheme("zoom-fit-best"),
+            self.icones["centralizar"],
+            "Centralizar grafo",
+            self,
+        )
+        self.acao_centralizar.setShortcut(QKeySequence("Home"))
+        self.acao_centralizar.setToolTip(
+            "Centralizar visualização do grafo (Home)")
+        self.acao_centralizar.triggered.connect(self.cena.centralizar_grafo)
 
         # ATALHOS
         self.acao_novo.setShortcut(QKeySequence.StandardKey.New)
@@ -692,36 +707,44 @@ class JanelaPrincipal(QMainWindow):
         menu_ajuda.addAction(self.acao_sobre)
 
     def _criar_toolbar(self) -> None:
-        toolbar_buttons = self.addToolBar("Arquivo")
-        toolbar_buttons.setMovable(False)  # Opcional: trava a barra no topo
-        toolbar_buttons.setIconSize(QSize(32, 32))
+        toolbar_arquivo = self.addToolBar("Arquivo")
+        toolbar_arquivo.setMovable(False)
+        toolbar_arquivo.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        toolbar_arquivo.addAction(self.acao_novo)
+        toolbar_arquivo.addAction(self.acao_abrir)
+        toolbar_arquivo.addAction(self.acao_salvar)
+        # toolbar_arquivo.addSeparator()
 
-        toolbar_buttons.addAction(self.acao_novo)
-        toolbar_buttons.addAction(self.acao_abrir)
-        toolbar_buttons.addAction(self.acao_salvar)
-        toolbar_buttons.addSeparator()
-        toolbar_buttons.addAction(self.acao_desfazer)
-        toolbar_buttons.addAction(self.acao_refazer)
-        toolbar_buttons.addSeparator()
+        toolbar_tools = self.addToolBar("Ferramentas Principais")
+        toolbar_tools.setMovable(False)
+        toolbar_tools.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        toolbar_tools.addAction(self.acao_desfazer)
+        toolbar_tools.addAction(self.acao_refazer)
+        toolbar_tools.addSeparator()
+        toolbar_tools.addAction(self.acao_modo_selecao)
+        toolbar_tools.addAction(self.acao_modo_vertice)
+        toolbar_tools.addAction(self.acao_modo_aresta)
+        toolbar_tools.addAction(self.acao_modo_poligonal)
+        toolbar_tools.addAction(self.acao_modo_simplificar)
+        toolbar_tools.addAction(self.acao_modo_dividir)
+        # toolbar_tools.addSeparator()
 
-        toolbar = QToolBar("Ferramentas Principais", self)
-        toolbar.setMovable(False)
-        self.addToolBar(toolbar)
+        toolbar_view = self.addToolBar("Visualizar")
+        toolbar_view.setMovable(False)
+        toolbar_view.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        toolbar_view.addAction(self.acao_limpar_destaques)
+        toolbar_view.addAction(self.acao_grade)
+        toolbar_view.addAction(self.acao_centralizar)
+        toolbar_view.addAction(self.acao_animar_caminho)
+        # toolbar_view.addSeparator()
 
-        toolbar.addAction(self.acao_modo_selecao)
-        toolbar.addAction(self.acao_modo_vertice)
-        toolbar.addAction(self.acao_modo_aresta)
-        toolbar.addAction(self.acao_modo_poligonal)
-        toolbar.addAction(self.acao_modo_simplificar)
-        toolbar.addAction(self.acao_modo_dividir)
-        toolbar.addSeparator()
-        toolbar.addAction(self.acao_limpar_destaques)
-        toolbar.addAction(self.acao_grade)
-        toolbar.addAction(self.acao_animar_caminho)
-        toolbar.addSeparator()
-        toolbar.addAction(self.acao_centralizar)
-        toolbar.addAction(self.acao_resetar_zoom)
-        toolbar.addAction(self.acao_zoom_out)
+        toolbar_zoom = self.addToolBar("Zoom")
+        toolbar_zoom.setMovable(False)
+        toolbar_zoom.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        toolbar_zoom.addAction(self.acao_fit)
+        toolbar_zoom.addAction(self.acao_resetar_zoom)
+        toolbar_zoom.addAction(self.acao_zoom_out)
+
         self.slider_zoom = QSlider(Qt.Orientation.Horizontal, self)
         self.slider_zoom.setRange(
             round(self.cena.ZOOM_MIN * 100),
@@ -732,23 +755,29 @@ class JanelaPrincipal(QMainWindow):
         self.slider_zoom.setPageStep(25)
         self.slider_zoom.setFixedWidth(120)
         self.slider_zoom.setToolTip("Zoom: 100%")
-        toolbar.addWidget(self.slider_zoom)
-
-        self.label_zoom = QLabel("100%", self)
-        self.label_zoom.setFixedWidth(40)
-        self.label_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        toolbar.addWidget(self.label_zoom)
         self.slider_zoom.valueChanged.connect(self._ao_mover_slider_zoom)
         self.cena.zoom_alterado.connect(self._ao_alterar_zoom_canvas)
 
-        toolbar.addAction(self.acao_zoom_in)
+        toolbar_zoom.addWidget(self.slider_zoom)
 
-        espacador = QWidget()
+        self.label_zoom = QLabel("100%", self)
+        self.label_zoom.setMinimumWidth(44)
+        self.label_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        toolbar_zoom.addWidget(self.label_zoom)
+        toolbar_zoom.addAction(self.acao_zoom_in)
+
+        toolbar_painel = self.addToolBar("Painel Lateral")
+        toolbar_painel.setMovable(False)
+        toolbar_painel.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+
+        espacador = QWidget(self)
         espacador.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        toolbar.addWidget(espacador)
-        toolbar.addAction(self.acao_painel_analise)
+
+        toolbar_painel.addWidget(espacador)
+        toolbar_painel.addAction(self.acao_painel_analise)
 
     def _criar_statusbar(self) -> None:
 
@@ -1275,6 +1304,7 @@ class JanelaPrincipal(QMainWindow):
             notificar(self.cena._mensagem_do_modo())
 
     def remover_vertices_isolados(self) -> None:
+        estado_antes = self.modelo.capturar_estado()
         removidos = self.modelo.remover_vertices_isolados()
         if not removidos:
             self.statusBar().showMessage("Nenhum vértice isolado encontrado.", 3000)

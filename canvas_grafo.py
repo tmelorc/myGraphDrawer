@@ -258,6 +258,7 @@ class CanvasGrafo(QWidget):
         """Volta o deslocamento da câmera do canvas para (0, 0)."""
         self._offset = QPointF(0.0, 0.0)
         self._zoom = 1.0
+        self.zoom_alterado.emit(self._zoom)
         self.update()
 
     def resetar_zoom(self) -> None:
@@ -270,10 +271,10 @@ class CanvasGrafo(QWidget):
 
         self._zoom = 1.0
         self.centralizar_grafo()
-        self.update()
         percentual = round(self._zoom * 100)
-        self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
         self.zoom_alterado.emit(self._zoom)
+        self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+        self.update()
 
     def _proximo_zoom(self, aumentar: bool) -> float:
         if aumentar:
@@ -390,6 +391,45 @@ class CanvasGrafo(QWidget):
             centro_canvas_x - centro_grafo_x * self._zoom,
             centro_canvas_y - centro_grafo_y * self._zoom,
         )
+        self.update()
+
+    def ajustar_ao_canvas(self, margem: float = 10.0) -> None:
+        """Ajusta o zoom e o offset para o grafo preencher o canvas com margem fixa."""
+        posicoes = self.modelo.posicoes
+        if not posicoes:
+            return
+
+        xs = [x for x, _ in posicoes.values()]
+        ys = [y for _, y in posicoes.values()]
+
+        # Considera o raio do vértice para que as bordas dos círculos respeitem a margem
+        raio = getattr(self, "RAIO_VERTICE", 20.0)
+        min_x, max_x = min(xs) - raio, max(xs) + raio
+        min_y, max_y = min(ys) - raio, max(ys) + raio
+
+        largura_grafo = max_x - min_x
+        altura_grafo = max_y - min_y
+
+        largura_util = max(1.0, self.width() - 2 * margem)
+        altura_util = max(1.0, self.height() - 2 * margem)
+
+        # Escolhe o menor fator para caber tanto na horizontal quanto na vertical
+        zoom_x = largura_util / largura_grafo if largura_grafo > 0 else self.ZOOM_MAX
+        zoom_y = altura_util / altura_grafo if altura_grafo > 0 else self.ZOOM_MAX
+
+        novo_zoom = max(self.ZOOM_MIN, min(self.ZOOM_MAX, min(zoom_x, zoom_y)))
+
+        # Centraliza o centro da caixa envolvente no canvas
+        centro_grafo_x = (min_x + max_x) / 2.0
+        centro_grafo_y = (min_y + max_y) / 2.0
+
+        self._zoom = novo_zoom
+        self._offset = QPointF(
+            self.width() / 2.0 - centro_grafo_x * self._zoom,
+            self.height() / 2.0 - centro_grafo_y * self._zoom,
+        )
+
+        self.zoom_alterado.emit(self._zoom)
         self.update()
 
     def definir_modo(self, modo: str, _preservar_retorno_ctrl_a: bool = False) -> None:
@@ -561,6 +601,7 @@ class CanvasGrafo(QWidget):
         self.limpar_selecao()
         self.limpar_destaques_algoritmos()
         self.resetar_pan()
+        self.resetar_zoom()
         self.grafo_alterado.emit()
         self.update()
 
@@ -1174,6 +1215,16 @@ class CanvasGrafo(QWidget):
         vertice_clicado = self._obter_vertice_em(x, y)
         aresta_clicada = self._obter_aresta_em(x, y)
 
+        # Preparar para pan caso clique em vazio
+        if vertice_clicado is None and aresta_clicada is None:
+            self._fazendo_pan = True
+            self._pan_moveu = False
+            self._pan_inicio_pos = pos_tela
+            self._pan_ultima_pos = pos_tela
+            self._pan_pos_grafo = (x, y)
+            event.accept()
+            return
+
         # -----------------------------------------------------------------
         # MODO SELEÇÃO: multi-seleção (Shift) + arraste em grupo (SEM pan)
         # -----------------------------------------------------------------
@@ -1239,20 +1290,6 @@ class CanvasGrafo(QWidget):
                 else:
                     self._mostrar_mensagem_do_modo()
                     self.update()
-            return
-
-        # -----------------------------------------------------------------
-        # QUALQUER OUTRO MODO: clique esquerdo no vazio inicia possível pan.
-        # Se houver arraste, apenas desloca a câmera (sem criar nada).
-        # Se for clique simples (release sem arraste), executa a ação do modo.
-        # -----------------------------------------------------------------
-        if vertice_clicado is None and aresta_clicada is None:
-            self._fazendo_pan = True
-            self._pan_moveu = False
-            self._pan_inicio_pos = pos_tela
-            self._pan_ultima_pos = pos_tela
-            self._pan_pos_grafo = (x, y)
-            event.accept()
             return
 
         # -----------------------------------------------------------------
