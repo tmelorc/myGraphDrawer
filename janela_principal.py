@@ -8,7 +8,7 @@ import sys
 from typing import List, Optional
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect, QSettings
+from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect, QSettings, QTimer
 from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen, QUndoStack
 from PyQt6.QtSvg import QSvgRenderer
 
@@ -301,6 +301,11 @@ class JanelaPrincipal(QMainWindow):
             return True  # Impede que hover em menus/toolbar apague a statusBar
         return super().event(event)
 
+    # def changeEvent(self, event: QEvent) -> None:
+    #     super().changeEvent(event)
+    #     if event.type() == QEvent.Type.WindowStateChange:  # and self.isMaximized()
+    #         QTimer.singleShot(0, self.cena.centralizar_grafo)
+
     # ========================================================================
     # 1. ÍCONES, AÇÕES, MENUS E BARRA DE FERRAMENTAS
     # ========================================================================
@@ -396,6 +401,38 @@ class JanelaPrincipal(QMainWindow):
 
         self.acao_limpar_destaques = QAction(
             self.icones["limpar_destaques"], "Limpar Cores/Destaques", self)
+
+        self.acao_resetar_zoom = QAction(QIcon.fromTheme(
+            "zoom-original"), "Resetar zoom (100%)", self)
+        self.acao_resetar_zoom.setShortcut(QKeySequence("Ctrl+0"))
+        self.acao_resetar_zoom.setToolTip("Voltar o zoom para 100% (Ctrl+0)")
+        self.acao_resetar_zoom.triggered.connect(self.cena.resetar_zoom)
+        self.addAction(self.acao_resetar_zoom)
+
+        self.acao_zoom_in = QAction(QIcon.fromTheme(
+            "zoom-in"), "Aumentar zoom", self)
+        self.acao_zoom_in.setShortcut(QKeySequence("Ctrl++"))
+        self.acao_zoom_in.setToolTip("Aumentar zoom (Ctrl++)")
+        self.acao_zoom_in.triggered.connect(lambda: self.cena.zoom_in())
+        self.addAction(self.acao_zoom_in)
+
+        self.acao_zoom_out = QAction(QIcon.fromTheme(
+            "zoom-out"), "Aumentar zoom", self)
+        self.acao_zoom_out.setShortcut(QKeySequence("Ctrl++"))
+        self.acao_zoom_out.setToolTip("Aumentar zoom (Ctrl++)")
+        self.acao_zoom_out.triggered.connect(lambda: self.cena.zoom_out())
+        self.addAction(self.acao_zoom_out)
+
+        self.acao_centralizar = QAction(
+            # ícone padrão do tema (opcional)
+            QIcon.fromTheme("zoom-fit-best"),
+            "Centralizar grafo",
+            self,
+        )
+        self.acao_centralizar.setShortcut(QKeySequence("Home"))
+        self.acao_centralizar.setToolTip(
+            "Centralizar visualização do grafo (Home)")
+        self.acao_centralizar.triggered.connect(self.cena.centralizar_grafo)
 
         # Modos de edição: mutuamente exclusivos, como botões de rádio
         self.acao_modo_selecao = QAction(
@@ -680,6 +717,11 @@ class JanelaPrincipal(QMainWindow):
         toolbar.addAction(self.acao_limpar_destaques)
         toolbar.addAction(self.acao_grade)
         toolbar.addAction(self.acao_animar_caminho)
+        toolbar.addSeparator()
+        toolbar.addAction(self.acao_centralizar)
+        toolbar.addAction(self.acao_resetar_zoom)
+        toolbar.addAction(self.acao_zoom_in)
+        toolbar.addAction(self.acao_zoom_out)
 
         espacador = QWidget()
         espacador.setSizePolicy(

@@ -34,6 +34,10 @@ class CanvasGrafo(QWidget):
     RAIO_VERTICE = 20
     TOLERANCIA_ARESTA = 8.0
     TAMANHO_GRADE = 40  # Lado de cada quadrado da grade (em pixels)
+    ZOOM_MIN = 0.25
+    ZOOM_MAX = 4.0
+    FATOR_ZOOM = 1.15
+    NIVEIS_ZOOM = (0.25, 0.50, 0.75, 1.0, 1.25, 1.50, 2.0, 2.5, 3.0, 4.0)
 
     def __init__(self, modelo: ModeloGrafo, parent=None) -> None:
         super().__init__(parent)
@@ -49,6 +53,17 @@ class CanvasGrafo(QWidget):
         self.modo_poligonal: bool = False
         self.modo_simplificar: bool = False
         self.modo_dividir: bool = False
+
+        # Para deslocar o canvas (pan)
+        self._offset = QPointF(0.0, 0.0)
+        self._pan_inicio_pos = QPointF(0.0, 0.0)
+        self._pan_ultima_pos = QPointF(0.0, 0.0)
+        self._pan_pos_grafo: Tuple[float, float] = (0.0, 0.0)
+        self._fazendo_pan: bool = False
+        self._pan_moveu: bool = False
+
+        # Zoom
+        self._zoom: float = 1.0
 
         # Undo
         self._estado_antes_arraste: Optional[dict] = None
@@ -225,6 +240,128 @@ class CanvasGrafo(QWidget):
         x1, y1 = self.modelo.posicoes[v]
         return (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
 
+    def _tela_para_grafo(self, pos_tela: QPointF) -> QPointF:
+        """Converte uma coordenada do widget (tela) para o espaço do grafo."""
+        return (pos_tela - self._offset) / self._zoom
+
+    def _restaurar_cursor_modo(self) -> None:
+        """Restaura o cursor padrão correspondente ao modo atual."""
+        if self._modo in ("aresta", "poligonal"):
+            self.setCursor(Qt.CursorShape.CrossCursor)
+        elif self._modo in ("simplificar", "dividir"):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()
+
+    def resetar_pan(self) -> None:
+        """Volta o deslocamento da câmera do canvas para (0, 0)."""
+        self._offset = QPointF(0.0, 0.0)
+        self._zoom = 1.0
+        self.update()
+
+    def resetar_zoom(self) -> None:
+        """Volta o zoom para 100% mantendo o centro atual da visualização."""
+        if self._zoom == 1.0:
+            return
+
+        centro_tela = QPointF(self.width() / 2.0, self.height() / 2.0)
+        pos_grafo_centro = self._tela_para_grafo(centro_tela)
+
+        self._zoom = 1.0
+        self.centralizar_grafo()
+        self.update()
+        percentual = round(self._zoom * 100)
+        self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+
+    def _proximo_zoom(self, aumentar: bool) -> float:
+        if aumentar:
+            for nivel in self.NIVEIS_ZOOM:
+                if nivel > self._zoom + 1e-6:
+                    return nivel
+            return self.ZOOM_MAX
+        else:
+            for nivel in reversed(self.NIVEIS_ZOOM):
+                if nivel < self._zoom - 1e-6:
+                    return nivel
+            return self.ZOOM_MIN
+
+    def _obter_centro_massa(self) -> Optional[QPointF]:
+        """Retorna o centro de massa (média das posições) dos vértices do grafo."""
+        posicoes = self.modelo.posicoes
+        if not posicoes:
+            return None
+
+        n = len(posicoes)
+        cx = sum(x for x, _ in posicoes.values()) / n
+        cy = sum(y for _, y in posicoes.values()) / n
+        return QPointF(cx, cy)
+
+    def zoom_in(self,  fator_centralizacao: float = 0.25) -> None:
+        """Aumenta o zoom usando o centro de massa do grafo como pivô."""
+        novo_zoom = self._proximo_zoom(aumentar=True)
+        if novo_zoom == self._zoom:
+            return
+
+        pivo_grafo = self._obter_centro_massa()
+        centro_tela = QPointF(self.width() / 2.0, self.height() / 2.0)
+        if pivo_grafo is None:
+            novo_pivo_tela = centro_tela
+            pivo_grafo = self._tela_para_grafo(novo_pivo_tela)
+        else:
+            pivo_tela = self._offset + pivo_grafo * self._zoom
+            novo_pivo_tela = pivo_tela + \
+                (centro_tela - pivo_tela) * fator_centralizacao
+
+        self._zoom = novo_zoom
+        self._offset = novo_pivo_tela - pivo_grafo * self._zoom
+        self.update()
+        percentual = round(self._zoom * 100)
+        self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+
+    def zoom_out(self, fator_centralizacao: float = 0.25) -> None:
+        """Diminui o zoom usando o centro de massa do grafo como pivô."""
+        novo_zoom = self._proximo_zoom(aumentar=False)
+        if novo_zoom == self._zoom:
+            return
+
+        pivo_grafo = self._obter_centro_massa()
+        centro_tela = QPointF(self.width() / 2.0, self.height() / 2.0)
+        if pivo_grafo is None:
+            # Se o grafo estiver vazio, usa o centro da tela como fallback
+            novo_pivo_tela = centro_tela
+            pivo_grafo = self._tela_para_grafo(novo_pivo_tela)
+        else:
+            pivo_tela = self._offset + pivo_grafo * self._zoom
+            novo_pivo_tela = pivo_tela + \
+                (centro_tela - pivo_tela) * fator_centralizacao
+
+        self._zoom = novo_zoom
+        self._offset = novo_pivo_tela - pivo_grafo * self._zoom
+        self.update()
+        percentual = round(self._zoom * 100)
+        self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+
+    def centralizar_grafo(self) -> None:
+        """Ajusta apenas o offset do pan para centralizar o grafo no canvas."""
+        if not self.modelo.posicoes:
+            self.resetar_pan()
+            return
+
+        xs = [x for x, _ in self.modelo.posicoes.values()]
+        ys = [y for _, y in self.modelo.posicoes.values()]
+
+        centro_grafo_x = (min(xs) + max(xs)) / 2.0
+        centro_grafo_y = (min(ys) + max(ys)) / 2.0
+
+        centro_canvas_x = self.width() / 2.0
+        centro_canvas_y = self.height() / 2.0
+
+        self._offset = QPointF(
+            centro_canvas_x - centro_grafo_x * self._zoom,
+            centro_canvas_y - centro_grafo_y * self._zoom,
+        )
+        self.update()
+
     def definir_modo(self, modo: str, _preservar_retorno_ctrl_a: bool = False) -> None:
         """Define o modo de interação do canvas ('vertice' ou 'aresta' ou 'poligonal' ou 'simplificar' ou 'dividir')."""
 
@@ -250,35 +387,30 @@ class CanvasGrafo(QWidget):
         self._pos_mouse_poligonal = None
         self._origem_aresta_recem_criada = False
         self._origem_poligonal_recem_criada = False
+        self._fazendo_pan = False
+        self._pan_moveu = False
         self.limpar_selecao()
 
         if modo == "selecao":
-            self.unsetCursor()
             definir_mensagem_principal(Mensagem.MODO_SELECAO)
         elif modo == "aresta":
-            self.setCursor(Qt.CursorShape.CrossCursor)
             definir_mensagem_principal(Mensagem.MODO_ARESTA)
         elif modo == "poligonal":
-            self.setCursor(Qt.CursorShape.CrossCursor)
             definir_mensagem_principal(Mensagem.MODO_POLIGONAL)
         elif modo == "simplificar":
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
             definir_mensagem_principal(Mensagem.MODO_SIMPLIFICAR)
         elif modo == "dividir":
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
             definir_mensagem_principal(Mensagem.MODO_DIVIDIR)
         else:
-            self.unsetCursor()
             definir_mensagem_principal(Mensagem.MODO_VERTICE)
 
+        self._restaurar_cursor_modo()
         self.modo_alterado.emit(self._modo)
         self.update()
 
     def limpar_selecao(self) -> None:
         self._vertices_selecionados.clear()
         self._arestas_selecionadas.clear()
-        # self.limpar_destaques_algoritmos()
-        # self.update()
 
     def selecionar_tudo(self) -> None:
         """Muda para o modo Seleção, seleciona todo o grafo e guarda o modo anterior para retorno."""
@@ -389,22 +521,16 @@ class CanvasGrafo(QWidget):
     def limpar_tudo(self) -> None:
         self.modelo.limpar()
         self.reconstruir_do_modelo()
-        # self._origem_aresta = None
-        # self._vertice_hover = None
-        # self._aresta_hover = None
-        # self.limpar_selecao()
-        # self.limpar_destaques_algoritmos()
-        # self.grafo_alterado.emit()
-        # self.update()
 
     def reconstruir_do_modelo(self) -> None:
-        """Reconstrói a visualização do grafo a partir do modelo, preservando seleção e destaques."""
+        """Reconstrói a visualização do grafo a partir do modelo."""
         self._origem_aresta = None
         self._vertice_hover = None
         self._aresta_hover = None
         self._origem_aresta_recem_criada = False
         self.limpar_selecao()
         self.limpar_destaques_algoritmos()
+        self.resetar_pan()
         self.grafo_alterado.emit()
         self.update()
 
@@ -727,26 +853,11 @@ class CanvasGrafo(QWidget):
         animacao.setEasingCurve(QEasingCurve.Type.Linear)
 
         def _atualizar_frame(progresso: float) -> None:
-            # if progresso >= num_arestas:
-            #     vid_fim = vertices[-1]
-            #     self._pos_ponto_animado = self.modelo.posicoes.get(vid_fim)
-            # else:
-            #     idx = int(progresso)
-            #     t = progresso - idx
-            #     u, v = vertices[idx], vertices[idx + 1]
-            #     if u in self.modelo.posicoes and v in self.modelo.posicoes:
-            #         x0, y0 = self.modelo.posicoes[u]
-            #         x1, y1 = self.modelo.posicoes[v]
-            #         self._pos_ponto_animado = (
-            #             x0 + (x1 - x0) * t,
-            #             y0 + (y1 - y0) * t,
-            #         )
             self._progresso_animacao = float(progresso)
             self.update()
 
         def _ao_finalizar() -> None:
             self._animacao_caminho = None
-            # self._pos_ponto_animado = None
             self._progresso_animacao = None
             self.animacao_estado_alterado.emit("parada")
             self.update()
@@ -755,8 +866,6 @@ class CanvasGrafo(QWidget):
         animacao.finished.connect(_ao_finalizar)
 
         self._animacao_caminho = animacao
-        # Posição inicial imediata antes do primeiro tick
-        # self._pos_ponto_animado = self.modelo.posicoes[vertices[0]]
         self._progresso_animacao = 0.0
         self.animacao_estado_alterado.emit("tocando")
         self.update()
@@ -806,6 +915,10 @@ class CanvasGrafo(QWidget):
     # 5. RENDERIZAÇÃO (COM DESTAQUE DE VIZINHANÇA)
     # =================================================================
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.centralizar_grafo()
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -828,6 +941,10 @@ class CanvasGrafo(QWidget):
                 painter.setPen(self._pen_grade_destaque if idx %
                                5 == 0 else self._pen_grade)
                 painter.drawLine(0, y, largura, y)
+
+        painter.save()
+        painter.translate(self._offset)
+        painter.scale(self._zoom, self._zoom)
 
         # Obtém vizinhos do vértice atualmente sob o cursor
         vizinhos_hover: Set[int] = set()
@@ -866,18 +983,6 @@ class CanvasGrafo(QWidget):
 
             painter.drawLine(int(ax), int(ay), int(bx), int(by))
 
-        # bug aqui: linha tracejada guia
-        # if (
-        #     self.modo_poligonal
-        #     and self._ultimo_vertice_poligonal is not None
-        #     and self._ultimo_vertice_poligonal in self.modelo.posicoes
-        #     and self._pos_mouse_poligonal is not None
-        # ):
-        #     ox, oy = self.modelo.posicoes[self._ultimo_vertice_poligonal]
-        #     mx, my = self._pos_mouse_poligonal
-        #     painter.setPen(self._pen_preview_poligonal)
-        #     painter.drawLine(int(ox), int(oy), int(mx), int(my))
-
         # 2. Vértices
         painter.setFont(self._fonte_vertice)
         r = self.RAIO_VERTICE
@@ -906,13 +1011,11 @@ class CanvasGrafo(QWidget):
             elif vid in self._cores_vertices_alg:
                 painter.setBrush(self._cores_vertices_alg[vid])
                 painter.setPen(self._pen_borda_vertice)
-                # painter.setPen(self._pen_texto)
             else:
                 painter.setBrush(self._cor_vertice)
                 painter.setPen(self._pen_borda_vertice)
 
             painter.drawEllipse(x_esq, y_topo, diametro, diametro)
-            # painter.drawRoundedRect(x_esq, y_topo, diametro, diametro, 5, 5)
 
             painter.setPen(self._pen_texto)
             painter.drawText(x_esq, y_topo, diametro, diametro,
@@ -932,45 +1035,116 @@ class CanvasGrafo(QWidget):
                 raio_ponto * 2,
             )
 
-        '''
-        # XX. Moldura de foco com a cor do modo ativo
-        if self.hasFocus():
-            espessura = 4
-            meia = espessura // 2
-            pen_moldura = QPen(
-                self._cor_do_modo_atual(),
-                espessura,
-                Qt.PenStyle.SolidLine,
-                Qt.PenCapStyle.SquareCap,
-                Qt.PenJoinStyle.MiterJoin,
-            )
-            painter.setPen(pen_moldura)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(
-                meia,
-                meia,
-                self.width() - espessura,
-                self.height() - espessura,
-            )
-        '''
-
+        painter.restore()
         painter.end()
 
     # =================================================================
     # 6. EVENTOS DE MOUSE E TECLADO
     # =================================================================
+
+    def wheelEvent(self, event) -> None:
+        angulo = event.angleDelta().y()
+        if angulo == 0:
+            return
+
+        pos_tela = event.position()
+        pos_grafo_antes = self._tela_para_grafo(pos_tela)
+
+        fator = self.FATOR_ZOOM if angulo > 0 else 1.0 / self.FATOR_ZOOM
+        novo_zoom = max(self.ZOOM_MIN, min(self.ZOOM_MAX, self._zoom * fator))
+
+        if novo_zoom == self._zoom:
+            return
+
+        self._zoom = novo_zoom
+        self._offset = pos_tela - pos_grafo_antes * self._zoom
+        self.update()
+        event.accept()
+
+    def _tratar_clique_vazio(self, x: float, y: float) -> None:
+        """Executa a ação de clique simples no vazio (sem arraste/pan) para o modo atual."""
+        # MODO ARESTA
+        if self.modo_aresta:
+            if self._origem_aresta is None:
+                new_v = self.criar_vertice(x, y, notificar_status=False)
+                self._vertice_hover = new_v
+                self.vertice_hover_alterado.emit(new_v)
+                self._origem_aresta = new_v
+                self._origem_aresta_recem_criada = True
+                self.mensagem_status.emit(
+                    f"Origem: vértice {self._origem_aresta}. Clique no vértice de destino (ou no vazio para criar um).", 0
+                )
+            else:
+                destino = self.criar_vertice(x, y, notificar_status=False)
+                criada = self.criar_aresta(self._origem_aresta, destino)
+                if criada:
+                    self.mensagem_status.emit(
+                        f"Aresta {{{self._origem_aresta}, {destino}}} criada.", 0)
+                else:
+                    self.mensagem_status.emit(
+                        f"Aresta {{{self._origem_aresta}, {destino}}} já existe.", 0)
+                self._origem_aresta = None
+                self._origem_aresta_recem_criada = False
+                self._vertice_hover = destino
+                self.vertice_hover_alterado.emit(destino)
+            self.update()
+            return
+
+        # MODO POLIGONAL
+        if self.modo_poligonal:
+            if self._ultimo_vertice_poligonal is None:
+                vid = self.criar_vertice(x, y, notificar_status=False)
+                self._vertice_hover = vid
+                self.vertice_hover_alterado.emit(vid)
+                self._origem_poligonal_recem_criada = True
+                self._ultimo_vertice_poligonal = vid
+                self._pos_mouse_poligonal = (x, y)
+                self.mensagem_status.emit(
+                    f"Poligonal iniciada no vértice {vid}. Clique no próximo ponto ou pressione Enter para finalizar.", 0
+                )
+            else:
+                destino = self.criar_vertice(x, y, notificar_status=False)
+                criada = self.criar_aresta(
+                    self._ultimo_vertice_poligonal, destino)
+                origem_ant = self._ultimo_vertice_poligonal
+                self._ultimo_vertice_poligonal = destino
+                self._pos_mouse_poligonal = (x, y)
+                self._origem_poligonal_recem_criada = False
+                if criada:
+                    self.mensagem_status.emit(
+                        f"Aresta {{{origem_ant}, {destino}}} adicionada. Vértice atual: {destino} (Enter finaliza).", 0
+                    )
+                else:
+                    self.mensagem_status.emit(
+                        f"Aresta {{{origem_ant}, {destino}}} já existe. Vértice atual: {destino} (Enter finaliza).", 0
+                    )
+            self.update()
+            return
+
+        # MODO VÉRTICE
+        if self._modo == "vertice":
+            self.limpar_selecao()
+            novo_vid = self.criar_vertice(x, y)
+            self._vertices_selecionados.add(novo_vid)
+            self._vertice_hover = novo_vid
+            self.vertice_hover_alterado.emit(novo_vid)
+            self.update()
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         self.setFocus()
+
         if event.button() != Qt.MouseButton.LeftButton:
             return
 
-        x = float(event.position().x())
-        y = float(event.position().y())
+        pos_tela = event.position()
+        pos_grafo = self._tela_para_grafo(pos_tela)
+        x, y = pos_grafo.x(), pos_grafo.y()
+
         vertice_clicado = self._obter_vertice_em(x, y)
         aresta_clicada = self._obter_aresta_em(x, y)
 
         # -----------------------------------------------------------------
-        # MODO SELEÇÃO: multi-seleção (Shift) + arraste em grupo
+        # MODO SELEÇÃO: multi-seleção (Shift) + arraste em grupo (SEM pan)
         # -----------------------------------------------------------------
         if self._modo == "selecao":
             shift_pressionado = bool(
@@ -1037,20 +1211,28 @@ class CanvasGrafo(QWidget):
             return
 
         # -----------------------------------------------------------------
-        # MODO ARESTA
+        # QUALQUER OUTRO MODO: clique esquerdo no vazio inicia possível pan.
+        # Se houver arraste, apenas desloca a câmera (sem criar nada).
+        # Se for clique simples (release sem arraste), executa a ação do modo.
+        # -----------------------------------------------------------------
+        if vertice_clicado is None and aresta_clicada is None:
+            self._fazendo_pan = True
+            self._pan_moveu = False
+            self._pan_inicio_pos = pos_tela
+            self._pan_ultima_pos = pos_tela
+            self._pan_pos_grafo = (x, y)
+            event.accept()
+            return
+
+        # -----------------------------------------------------------------
+        # MODO ARESTA (clique sobre vértice existente)
         # -----------------------------------------------------------------
         if self.modo_aresta:
+            if vertice_clicado is None:
+                return
             if self._origem_aresta is None:
-                if vertice_clicado is not None:
-                    self._origem_aresta = vertice_clicado
-                    self._origem_aresta_recem_criada = False
-                else:
-                    new_v = self.criar_vertice(x, y, notificar_status=False)
-                    self._vertice_hover = new_v
-                    self.vertice_hover_alterado.emit(new_v)
-                    self._origem_aresta = new_v
-                    self._origem_aresta_recem_criada = True
-
+                self._origem_aresta = vertice_clicado
+                self._origem_aresta_recem_criada = False
                 self.mensagem_status.emit(
                     f"Origem: vértice {self._origem_aresta}. Clique no vértice de destino (ou no vazio para criar um).", 0
                 )
@@ -1058,16 +1240,11 @@ class CanvasGrafo(QWidget):
                 if vertice_clicado == self._origem_aresta:
                     if self._origem_aresta_recem_criada:
                         self._remover_vertice_temporario(self._origem_aresta)
-
                     self._origem_aresta = None
                     self._origem_aresta_recem_criada = False
                     self._mostrar_mensagem_do_modo()
                 else:
-                    destino = (
-                        vertice_clicado if vertice_clicado is not None else self.criar_vertice(
-                            x, y, notificar_status=False)
-                    )
-
+                    destino = vertice_clicado
                     criada = self.criar_aresta(self._origem_aresta, destino)
                     if criada:
                         self.mensagem_status.emit(
@@ -1075,30 +1252,22 @@ class CanvasGrafo(QWidget):
                     else:
                         self.mensagem_status.emit(
                             f"Aresta {{{self._origem_aresta}, {destino}}} já existe.", 0)
-
                     self._origem_aresta = None
                     self._origem_aresta_recem_criada = False
                     self._vertice_hover = destino
                     self.vertice_hover_alterado.emit(destino)
-
             self.update()
             return
 
         # -----------------------------------------------------------------
-        # MODO POLIGONAL
+        # MODO POLIGONAL (clique sobre vértice existente)
         # -----------------------------------------------------------------
         if self.modo_poligonal:
+            if vertice_clicado is None:
+                return
             if self._ultimo_vertice_poligonal is None:
-                # Inicia uma nova poligonal (seleciona vértice existente ou cria novo)
-                if vertice_clicado is not None:
-                    vid = vertice_clicado
-                    self._origem_poligonal_recem_criada = False
-                else:
-                    vid = self.criar_vertice(x, y, notificar_status=False)
-                    self._vertice_hover = vid
-                    self.vertice_hover_alterado.emit(vid)
-                    self._origem_poligonal_recem_criada = True
-
+                vid = vertice_clicado
+                self._origem_poligonal_recem_criada = False
                 self._ultimo_vertice_poligonal = vid
                 self._pos_mouse_poligonal = (x, y)
                 self.mensagem_status.emit(
@@ -1106,7 +1275,6 @@ class CanvasGrafo(QWidget):
                 )
             else:
                 self._pos_mouse_poligonal = (x, y)
-                self.update()
                 if vertice_clicado == self._ultimo_vertice_poligonal:
                     if self._origem_poligonal_recem_criada:
                         self._remover_vertice_temporario(
@@ -1118,15 +1286,13 @@ class CanvasGrafo(QWidget):
                         "Poligonal finalizada. Clique para iniciar outra.", 0
                     )
                 else:
-                    destino = vertice_clicado if vertice_clicado is not None else self.criar_vertice(
-                        x, y, notificar_status=False)
+                    destino = vertice_clicado
                     criada = self.criar_aresta(
                         self._ultimo_vertice_poligonal, destino)
                     origem_ant = self._ultimo_vertice_poligonal
                     self._ultimo_vertice_poligonal = destino
                     self._pos_mouse_poligonal = (x, y)
                     self._origem_poligonal_recem_criada = False
-
                     if criada:
                         self.mensagem_status.emit(
                             f"Aresta {{{origem_ant}, {destino}}} adicionada. Vértice atual: {destino} (Enter finaliza).", 0
@@ -1183,7 +1349,7 @@ class CanvasGrafo(QWidget):
             return
 
         # -----------------------------------------------------------------
-        # MODO VÉRTICE: selecionar / arrastar um único vértice (ou criar no vazio)
+        # MODO VÉRTICE: selecionar / arrastar um único vértice ou aresta
         # -----------------------------------------------------------------
         if vertice_clicado is not None:
             self._vertice_ja_estava_selecionado = (
@@ -1224,18 +1390,32 @@ class CanvasGrafo(QWidget):
             self.update()
             return
 
-        # Clicou no vazio: cria vértice e o seleciona isoladamente
-        self.limpar_selecao()
-
-        novo_vid = self.criar_vertice(x, y)
-        self._vertices_selecionados.add(novo_vid)
-        self._vertice_hover = novo_vid
-        self.vertice_hover_alterado.emit(novo_vid)
-        self.update()
-
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        x = float(event.position().x())
-        y = float(event.position().y())
+        pos_tela = event.position()
+
+        # 0. Pan do canvas (ativo em qualquer modo exceto Seleção)
+        if self._fazendo_pan:
+            if (
+                not self._pan_moveu
+                and math.hypot(
+                    pos_tela.x() - self._pan_inicio_pos.x(),
+                    pos_tela.y() - self._pan_inicio_pos.y(),
+                )
+                > 3.0
+            ):
+                self._pan_moveu = True
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+            if self._pan_moveu:
+                delta = pos_tela - self._pan_ultima_pos
+                self._offset += delta
+                self._pan_ultima_pos = pos_tela
+                self.update()
+            event.accept()
+            return
+
+        pos_grafo = self._tela_para_grafo(pos_tela)
+        x, y = pos_grafo.x(), pos_grafo.y()
 
         # 1. Arraste em grupo no Modo Seleção
         if self._modo == "selecao" and self._arrastando_selecao:
@@ -1301,8 +1481,6 @@ class CanvasGrafo(QWidget):
                 self._ultimo_y = y
             return
 
-        # bug?: verificar se esse bloco fica
-
         # 4. Atualiza estado de hover (repinta apenas se o alvo sob o mouse mudar)
         novo_v_hover = self._obter_vertice_em(x, y)
         nova_a_hover = None if novo_v_hover is not None else self._obter_aresta_em(
@@ -1320,10 +1498,23 @@ class CanvasGrafo(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
 
+        if self._fazendo_pan:
+            moveu = self._pan_moveu
+            px, py = self._pan_pos_grafo
+            self._fazendo_pan = False
+            self._pan_moveu = False
+            self._restaurar_cursor_modo()
+
+            if not moveu:
+                self._tratar_clique_vazio(px, py)
+
+            event.accept()
+            return
+
         if self._arrastando_selecao:
             self._arrastando_selecao = False
             self._houve_arraste = False
-            self.unsetCursor()
+            self._restaurar_cursor_modo()
             return
 
         if self._arrastando_vertice is not None:
@@ -1335,7 +1526,7 @@ class CanvasGrafo(QWidget):
             self._arrastando_vertice = None
             self._vertice_ja_estava_selecionado = False
             self._houve_arraste = False
-            self.unsetCursor()
+            self._restaurar_cursor_modo()
 
         if self._arrastando_aresta is not None:
             if self._aresta_ja_estava_selecionada and not self._houve_arraste:
@@ -1345,7 +1536,7 @@ class CanvasGrafo(QWidget):
             self._arrastando_aresta = None
             self._aresta_ja_estava_selecionada = False
             self._houve_arraste = False
-            self.unsetCursor()
+            self._restaurar_cursor_modo()
             return
 
     def leaveEvent(self, event) -> None:
@@ -1457,7 +1648,6 @@ class CanvasGrafo(QWidget):
         novo_grafo,
         duracao_ms: int = 500,
         registrar_undo: bool = True,
-        # descricao: str = "Aplicar layout",
     ) -> None:
         """
         Anima suavemente a transição das posições dos vértices (e consequentemente
@@ -1466,7 +1656,7 @@ class CanvasGrafo(QWidget):
         Args:
             novo_grafo: Instância do modelo com as novas coordenadas dos vértices (ou dict {id_vertice: (x, y)}).
             duracao_ms: Duração total da animação em milissegundos.
-            registrar_undo:
+            registrar_undo: Se True, registra a alteração na pilha de Undo ao finalizar.
         """
 
         # 1. Interrompe qualquer animação de layout anterior ainda em andamento
