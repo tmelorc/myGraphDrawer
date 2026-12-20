@@ -130,18 +130,21 @@ class ModeloGrafo:
         return False
 
     def simplificar_vertice(self, vid: int) -> bool:
-        """Simplifica o caminho se o vértice tem grau 2 e não está em um ciclo."""
-        if vid in self.grafo:
-            grau = self.grafo.degree(vid)
-            if grau == 2:
-                vizinhos = sorted(self.grafo.neighbors(vid))
-                u, v = vizinhos[0], vizinhos[1]
+        """Simplifica o caminho se o vértice tem grau 2 e seus vizinhos não são adjacentes."""
+        if vid not in self.grafo or self.grafo.degree(vid) != 2:
+            return False
 
-                if not self.grafo.has_edge(u, v):
-                    self.remover_vertice(vid)
-                    self.adicionar_aresta(u, v)
-                    return True
-        return False
+        vizinhos = sorted(self.grafo.neighbors(vid))
+        if len(vizinhos) != 2:
+            return False
+
+        u, v = vizinhos
+        if self.grafo.has_edge(u, v):
+            return False
+
+        self.remover_vertice(vid)
+        self.adicionar_aresta(u, v)
+        return True
 
     def vertices_ordenados(self) -> List[int]:
         """Retorna a lista de IDs dos vértices ativos em ordem crescente."""

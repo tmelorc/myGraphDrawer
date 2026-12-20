@@ -1284,24 +1284,30 @@ class JanelaPrincipal(QMainWindow):
         )
 
     def simplificar_grafo(self) -> None:
-        self._registrar_undo(estado_antes, "Simplificar Grafo")
+        estado_antes = self.modelo.capturar_estado()
         nodes = list(self.modelo.grafo.nodes())
-        simplificado = False
-        num_v = len(nodes)
+        simplificados = 0
+
         for vid in nodes:
-            tmpb = self.modelo.simplificar_vertice(vid)
-            simplificado += tmpb
-        if simplificado:
+            if self.modelo.simplificar_vertice(vid):
+                simplificados += 1
+
+        if simplificados > 0:
+            self._registrar_undo(estado_antes, "Simplificar grafo")
             self.cena.grafo_alterado.emit()
 
-            # bug: precisa voltar para a mensagem do modo corrente
             notificar_sequencia(
                 Mensagem.VERTICE_SIMPLIFICADO,
                 self.cena._mensagem_do_modo(),
                 params_temp={
-                    "num": num_v-len(self.modelo.grafo.nodes())})
+                    "num": simplificados})
         else:
             notificar(self.cena._mensagem_do_modo())
+            # notificar_sequencia(
+            #     ("Nenhum vértice simplificado", 3000),
+            #     self.cena._mensagem_do_modo(),
+            #     params_temp={}
+            # )
 
     def remover_vertices_isolados(self) -> None:
         estado_antes = self.modelo.capturar_estado()
