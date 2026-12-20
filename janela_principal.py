@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSlider,
     QSizePolicy,
     QSplitter,
     QSplitterHandle,
@@ -720,8 +721,27 @@ class JanelaPrincipal(QMainWindow):
         toolbar.addSeparator()
         toolbar.addAction(self.acao_centralizar)
         toolbar.addAction(self.acao_resetar_zoom)
-        toolbar.addAction(self.acao_zoom_in)
         toolbar.addAction(self.acao_zoom_out)
+        self.slider_zoom = QSlider(Qt.Orientation.Horizontal, self)
+        self.slider_zoom.setRange(
+            round(self.cena.ZOOM_MIN * 100),
+            round(self.cena.ZOOM_MAX * 100),
+        )
+        self.slider_zoom.setValue(100)
+        self.slider_zoom.setSingleStep(5)
+        self.slider_zoom.setPageStep(25)
+        self.slider_zoom.setFixedWidth(120)
+        self.slider_zoom.setToolTip("Zoom: 100%")
+        toolbar.addWidget(self.slider_zoom)
+
+        self.label_zoom = QLabel("100%", self)
+        self.label_zoom.setFixedWidth(40)
+        self.label_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        toolbar.addWidget(self.label_zoom)
+        self.slider_zoom.valueChanged.connect(self._ao_mover_slider_zoom)
+        self.cena.zoom_alterado.connect(self._ao_alterar_zoom_canvas)
+
+        toolbar.addAction(self.acao_zoom_in)
 
         espacador = QWidget()
         espacador.setSizePolicy(
@@ -803,6 +823,21 @@ class JanelaPrincipal(QMainWindow):
 
         self.abrir_json(caminho=caminho)
         self._adicionar_recente(caminho)
+
+    def _ao_mover_slider_zoom(self, valor: int) -> None:
+        self.label_zoom.setText(f"{valor}%")
+        self.slider_zoom.setToolTip(f"Zoom: {valor}%")
+        self.cena.definir_zoom(valor / 100.0)
+
+    def _ao_alterar_zoom_canvas(self, zoom: float) -> None:
+        valor = round(zoom * 100)
+        self.label_zoom.setText(f"{valor}%")
+        self.slider_zoom.setToolTip(f"Zoom: {valor}%")
+
+        # blockSignals evita reexecutar _ao_mover_slider_zoom
+        self.slider_zoom.blockSignals(True)
+        self.slider_zoom.setValue(valor)
+        self.slider_zoom.blockSignals(False)
 
     # =========================================================================
     # 2. PAINEL LATERAL DE ANÁLISE E MATRIZES

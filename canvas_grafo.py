@@ -30,6 +30,7 @@ class CanvasGrafo(QWidget):
     animacao_estado_alterado = pyqtSignal(
         str)  # "parada", "tocando", "pausada"
     alteracao_concluida = pyqtSignal(dict, str)  # (estado_antes, descricao)
+    zoom_alterado = pyqtSignal(float)
 
     RAIO_VERTICE = 20
     TOLERANCIA_ARESTA = 8.0
@@ -272,6 +273,7 @@ class CanvasGrafo(QWidget):
         self.update()
         percentual = round(self._zoom * 100)
         self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+        self.zoom_alterado.emit(self._zoom)
 
     def _proximo_zoom(self, aumentar: bool) -> float:
         if aumentar:
@@ -296,8 +298,31 @@ class CanvasGrafo(QWidget):
         cy = sum(y for _, y in posicoes.values()) / n
         return QPointF(cx, cy)
 
+    def definir_zoom(self, novo_zoom: float) -> None:
+        """Define o zoom usando o centro de massa do grafo como pivô."""
+        novo_zoom = max(self.ZOOM_MIN, min(self.ZOOM_MAX, novo_zoom))
+        if abs(novo_zoom - self._zoom) < 1e-6:
+            return
+
+        centro_tela = QPointF(self.width() / 2.0, self.height() / 2.0)
+        pivo_grafo = self._obter_centro_massa()
+        if pivo_grafo is None:
+            pivo_tela = centro_tela
+            pivo_grafo = self._tela_para_grafo(pivo_tela)
+        else:
+            pivo_tela = self._offset + pivo_grafo * self._zoom
+
+        self._zoom = novo_zoom
+        self._offset = pivo_tela - pivo_grafo * self._zoom
+        self.zoom_alterado.emit(self._zoom)
+        self.update()
+
     def zoom_in(self,  fator_centralizacao: float = 0.25) -> None:
         """Aumenta o zoom usando o centro de massa do grafo como pivô."""
+
+        if not self.modelo.grafo:
+            return
+
         novo_zoom = self._proximo_zoom(aumentar=True)
         if novo_zoom == self._zoom:
             return
@@ -317,9 +342,13 @@ class CanvasGrafo(QWidget):
         self.update()
         percentual = round(self._zoom * 100)
         self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+        self.zoom_alterado.emit(self._zoom)
 
     def zoom_out(self, fator_centralizacao: float = 0.25) -> None:
         """Diminui o zoom usando o centro de massa do grafo como pivô."""
+        if not self.modelo.grafo:
+            return
+
         novo_zoom = self._proximo_zoom(aumentar=False)
         if novo_zoom == self._zoom:
             return
@@ -340,6 +369,7 @@ class CanvasGrafo(QWidget):
         self.update()
         percentual = round(self._zoom * 100)
         self.mensagem_status.emit(f"Zoom: {percentual}%", 2000)
+        self.zoom_alterado.emit(self._zoom)
 
     def centralizar_grafo(self) -> None:
         """Ajusta apenas o offset do pan para centralizar o grafo no canvas."""
@@ -1059,6 +1089,7 @@ class CanvasGrafo(QWidget):
         self._zoom = novo_zoom
         self._offset = pos_tela - pos_grafo_antes * self._zoom
         self.update()
+        self.zoom_alterado.emit(self._zoom)
         event.accept()
 
     def _tratar_clique_vazio(self, x: float, y: float) -> None:
