@@ -9,7 +9,7 @@ from typing import List, Optional
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QByteArray, QSize, QEvent, QRect, QSettings, QTimer
-from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen, QUndoStack
+from PyQt6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QBrush, QPainter, QPixmap, QActionGroup, QPen, QUndoStack, QCursor
 from PyQt6.QtSvg import QSvgRenderer
 
 
@@ -80,6 +80,9 @@ SVG_ABRIR_GRAFO = "icone_abrir_grafo"
 SVG_SALVAR_GRAFO = "icone_salvar_grafo"
 SVG_GRADE = "icone_grade"
 SVG_CENTRALIZAR = "icone_centralizar"
+SVG_CURSOR_DIVIDIR = "cursor_dividir_1"
+SVG_CURSOR_SIMPLIFICAR = "cursor_simplificar"
+# SVG_BORRACHA = "cursor_borracha"
 
 
 class _HandlePilula(QSplitterHandle):
@@ -231,6 +234,15 @@ class JanelaPrincipal(QMainWindow):
 
         self.css_modo_dividir: str = self.css_status_bar + \
             f"font-weight: bold; border-radius: 5px; color: #000000;  background-color: {self.cena._cor_dividir.name()};"
+
+        # Cursores (checar hotspots)
+        self._cursor_dividir = QCursor(
+            carregar_icone_app(SVG_CURSOR_DIVIDIR).pixmap(2*ICON_SIZE, 2*ICON_SIZE), 3, 3)
+        self._cursor_simplificar = QCursor(
+            carregar_icone_app(SVG_CURSOR_SIMPLIFICAR).pixmap(ICON_SIZE, ICON_SIZE), 4, 20)
+
+        self.cena.definir_cursor("simplificar", self._cursor_simplificar)
+        self.cena.definir_cursor("dividir", self._cursor_dividir)
 
         self.splitter = SplitterCompacto(Qt.Orientation.Horizontal, self)
         self.splitter.setHandleWidth(10)
@@ -1644,3 +1656,20 @@ def carregar_icone_app(nome: str) -> QIcon:
     print(
         f"AVISO: ícone '{nome}' não encontrado em {PASTA_ICONES} nem em {BASE_DIR}")
     return QIcon()
+
+
+# def criar_cursor_borracha(tamanho: int = 24) -> QCursor:
+#     pixmap = carregar_icone_app(SVG_BORRACHA).pixmap(tamanho, tamanho)
+#     # ajustar hotspot
+#     return QCursor(pixmap, 4, 20)
+
+def criar_cursor_svg(
+    svg_ou_caminho: str,
+    tamanho: int = 24,
+    hotspot_viewbox: tuple[float, float] = (0, 0),
+    viewbox: tuple[float, float] = (24, 24),
+) -> QCursor:
+    pixmap = carregar_icone_app(svg_ou_caminho).pixmap(tamanho, tamanho)
+    hot_x = round(hotspot_viewbox[0] * tamanho / viewbox[0])
+    hot_y = round(hotspot_viewbox[1] * tamanho / viewbox[1])
+    return QCursor(pixmap, hot_x, hot_y)

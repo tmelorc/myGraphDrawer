@@ -240,14 +240,55 @@ def _gerar_bipartido_completo(parent: QWidget):
 
 @registrar_grafo("Grade 2D (Grid m × n)...")
 def _gerar_grade(parent: QWidget):
-    linhas, ok1 = QInputDialog.getInt(
-        parent, "Grafo Grade", "Número de linhas:", 3, 2, 15, 1)
-    if not ok1:
+
+    dialogo = QDialog(parent)
+    dialogo.setWindowTitle("Grade 2D (Grid m × n)")
+    dialogo.setMinimumWidth(300)
+
+    layout = QFormLayout(dialogo)
+    validador = QIntValidator(1, 10, dialogo)
+
+    campo_m = QLineEdit(dialogo)
+    campo_m.setValidator(validador)
+    campo_m.setPlaceholderText("10 ≥ m ≥ 1")
+    campo_m.setText("3")
+    campo_m.selectAll()
+
+    campo_n = QLineEdit(dialogo)
+    campo_n.setValidator(validador)
+    campo_n.setPlaceholderText("10 ≥ n ≥ 1")
+    campo_n.setText("3")
+    campo_n.selectAll()
+
+    layout.addRow("Número de linhas (m):", campo_m)
+    layout.addRow("Nṹmero de colunas (n):", campo_n)
+
+    botoes = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+        parent=dialogo,
+    )
+    botoes.accepted.connect(dialogo.accept)
+    botoes.rejected.connect(dialogo.reject)
+    layout.addRow(botoes)
+
+    btn_ok = botoes.button(QDialogButtonBox.StandardButton.Ok)
+
+    def _atualizar_estado_ok() -> None:
+        ambos_validos = campo_m.hasAcceptableInput() and campo_n.hasAcceptableInput()
+        btn_ok.setEnabled(ambos_validos)
+
+    campo_m.textChanged.connect(_atualizar_estado_ok)
+    campo_n.textChanged.connect(_atualizar_estado_ok)
+    _atualizar_estado_ok()
+
+    campo_m.setFocus()
+
+    # Exibe o diálogo de forma modal e aguarda a resposta do usuário
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
         return None
-    colunas, ok2 = QInputDialog.getInt(
-        parent, "Grafo Grade", "Número de colunas:", 4, 2, 15, 1)
-    if not ok2:
-        return None
+
+    linhas, colunas = int(campo_m.text()), int(campo_n.text())
+
     g_tuplas = nx.grid_2d_graph(linhas, colunas)
     # Converte nós de tupla (r, c) para inteiros 0..N-1 mantendo coordenadas de grade
     mapeamento = {no: idx for idx, no in enumerate(sorted(g_tuplas.nodes()))}

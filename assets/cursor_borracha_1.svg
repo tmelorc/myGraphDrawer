@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <!-- Contorno branco (halo) para contraste sobre o grafo -->
+  <path d="M20.2 20.2 L6.5 6.5" stroke="#ffffff" stroke-width="5.6" stroke-linecap="square" />
+  <path d="M6 1.5 V3.5 M1.5 6 H3.5 M9.3 2.7 L7.8 4.2 M2.7 9.3 L4.2 7.8"
+        stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" />
+
+  <!-- Haste da varinha -->
+  <path d="M20 20 L10 10" stroke="#64748b" stroke-width="3.2" stroke-linecap="square" />
+  <!-- Ponta branca da varinha -->
+  <path d="M10 10 L6.8 6.8" stroke="#ffffff" stroke-width="3.2" stroke-linecap="square" />
+  <!-- Borda azul na ponta -->
+  <path d="M10.2 10.2 L6.6 6.6" stroke="#2563eb" stroke-width="1.2" stroke-linecap="square" />
+  <!-- Raios/faíscas na ponta -->
+  <path d="M6 1.5 V3.5 M1.5 6 H3.5 M9.3 2.7 L7.8 4.2 M2.7 9.3 L4.2 7.8"
+        stroke="#2563eb" stroke-width="1.6" stroke-linecap="round" />
+</svg>

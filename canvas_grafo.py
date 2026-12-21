@@ -1,15 +1,15 @@
-# bug: com o pause, ao mover o grafo, o ponto pausado não se move, somente após o play
 # todo: se aresta está selecionada, ao destacar como adjacente em um vértice, colorir a aresta selecionada como as demais adjacentes, voltando à cor de seleção após tirar o mouse do vértice.
-# todo: manter o destaque do subgrafo K_{3,3} ou k_5 quando deletar algo.
 # todo: melhorar o undo/redo, pois no modo poligonal, volta de um em um. decidir o que fazer
+# todo: decidir se usa tempo constante para o grafo todo ou para cada aresta
+
 
 import math
 import networkx as nx
 from contextlib import contextmanager
 from typing import Dict, List, Optional, Set, Tuple
-from PyQt6.QtCore import Qt, QPointF, pyqtSignal, QEasingCurve, QVariantAnimation, QAbstractAnimation
-from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, pyqtSignal, QEasingCurve, QVariantAnimation, QAbstractAnimation
+from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen, QIcon, QCursor
+from PyQt6.QtWidgets import QWidget, QRubberBand
 
 from modelo_grafo import ModeloGrafo
 from layouts import normalizar_layout, LAYOUTS
@@ -20,6 +20,7 @@ class CanvasGrafo(QWidget):
     """
     Canvas 2D desenhado diretamente via QPainter (paintEvent) usando PyQt6.
     Inclui destaque de vizinhança e arestas incidentes ao passar o mouse (hover).
+    Permite seleção múltipla de objetos no modo SELEÇÃO.
     """
 
     grafo_alterado = pyqtSignal()
@@ -55,6 +56,17 @@ class CanvasGrafo(QWidget):
         self.modo_simplificar: bool = False
         self.modo_dividir: bool = False
 
+        self._selecionando_area: bool = False
+        self._inicio_selecao: QPoint | None = None
+        self._rubber_band = QRubberBand(QRubberBand.Shape.Rectangle, self)
+        # Não funciona: teria que desenhar o rect na raça
+        # self._rubber_band.setStyleSheet("""
+        #     QRubberBand {
+        #         border: 3px solid #2563eb;
+        #         background-color: rgba(37, 99, 235, 35);
+        #     }
+        # """)
+
         # Para deslocar o canvas (pan)
         self._offset = QPointF(0.0, 0.0)
         self._pan_inicio_pos = QPointF(0.0, 0.0)
@@ -62,6 +74,9 @@ class CanvasGrafo(QWidget):
         self._pan_pos_grafo: Tuple[float, float] = (0.0, 0.0)
         self._fazendo_pan: bool = False
         self._pan_moveu: bool = False
+
+        # Cursores
+        self._cursores: dict[str, QCursor] = {}
 
         # Zoom
         self._zoom: float = 1.0
@@ -245,14 +260,37 @@ class CanvasGrafo(QWidget):
         """Converte uma coordenada do widget (tela) para o espaço do grafo."""
         return (pos_tela - self._offset) / self._zoom
 
+    def definir_cursor_dividir(self, cursor: QCursor) -> None:
+        self._cursor_dividir = cursor
+
+    def definir_cursor_simplificar(self, cursor: QCursor) -> None:
+        self._cursor_simplificar = cursor
+
+    def definir_cursor(self, modo: str, cursor: QCursor) -> None:
+        self._cursores[modo] = cursor
+
     def _restaurar_cursor_modo(self) -> None:
         """Restaura o cursor padrão correspondente ao modo atual."""
         if self._modo in ("aresta", "poligonal"):
             self.setCursor(Qt.CursorShape.CrossCursor)
-        elif self._modo in ("simplificar", "dividir"):
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            return
+        if self._modo in ("selecao"):
+            self.unsetCursor()
+            return
+
+        cursor = self._cursores.get(self._modo)
+        if cursor is not None:
+            self.setCursor(cursor)
         else:
             self.unsetCursor()
+            return
+
+        # elif self._modo in ("dividir"):
+        #     self.setCursor(self._cursores.get(self._modo))
+        # elif self._modo in ("simplificar"):
+        #     self.setCursor(self._cursor_simplificar)
+        # else:
+        #     self.unsetCursor()
 
     def resetar_pan(self) -> None:
         """Volta o deslocamento da câmera do canvas para (0, 0)."""
@@ -577,7 +615,7 @@ class CanvasGrafo(QWidget):
         self._vertice_hover = None
         self._aresta_hover = None
         self._origem_aresta_recem_criada = False
-        self.limpar_destaques_algoritmos()
+        # self.limpar_destaques_algoritmos()
 
         # Reinicia completamente o modelo (incluindo o contador de IDs) se o grafo ficou vazio
         if self.modelo.grafo.number_of_nodes() == 0:
@@ -909,8 +947,11 @@ class CanvasGrafo(QWidget):
             )
             return
 
+        # todo: decidir se usa tempo constante para o grafo todo ou para cada aresta
         ms_por_aresta = max(50, int(ms_por_aresta)) if not isinstance(
             ms_por_aresta, bool) else 650
+
+        # ms_por_aresta = int(3000 / (len(vertices)-1))
 
         self.parar_animacao_caminho()
 
@@ -1135,6 +1176,18 @@ class CanvasGrafo(QWidget):
 
     def _tratar_clique_vazio(self, x: float, y: float) -> None:
         """Executa a ação de clique simples no vazio (sem arraste/pan) para o modo atual."""
+        # MODO SELEÇÃO
+        if self._modo == "selecao":
+            self.limpar_selecao()
+            if self._modo_anterior_selecao_tudo is not None:
+                modo_voltar = self._modo_anterior_selecao_tudo
+                self._modo_anterior_selecao_tudo = None
+                self.definir_modo(modo_voltar)
+            else:
+                self._mostrar_mensagem_do_modo()
+                self.update()
+            return
+
         # MODO ARESTA
         if self.modo_aresta:
             if self._origem_aresta is None:
@@ -1211,12 +1264,25 @@ class CanvasGrafo(QWidget):
         pos_tela = event.position()
         pos_grafo = self._tela_para_grafo(pos_tela)
         x, y = pos_grafo.x(), pos_grafo.y()
+        shift_pressionado = bool(
+            event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        )
 
         vertice_clicado = self._obter_vertice_em(x, y)
         aresta_clicada = self._obter_aresta_em(x, y)
 
-        # Preparar para pan caso clique em vazio
+        # Clique no vazio: seleção por região (Shift no modo Seleção) ou pan
         if vertice_clicado is None and aresta_clicada is None:
+            if self._modo == "selecao" and shift_pressionado:
+                self._selecionando_area = True
+                self._inicio_selecao = pos_tela.toPoint()
+                self._rubber_band.setGeometry(
+                    QRect(self._inicio_selecao, self._inicio_selecao)
+                )
+                self._rubber_band.show()
+                event.accept()
+                return
+
             self._fazendo_pan = True
             self._pan_moveu = False
             self._pan_inicio_pos = pos_tela
@@ -1245,11 +1311,10 @@ class CanvasGrafo(QWidget):
                         self._vertices_selecionados.remove(vertice_clicado)
                     else:
                         self._vertices_selecionados.add(vertice_clicado)
-                else:
-                    # Só substitui a seleção se clicou fora do grupo já selecionado
-                    if vertice_clicado not in self._vertices_selecionados:
-                        self._vertices_selecionados = {vertice_clicado}
-                        self._arestas_selecionadas.clear()
+                # Só substitui a seleção se clicou fora do grupo já selecionado
+                elif vertice_clicado not in self._vertices_selecionados:
+                    self._vertices_selecionados = {vertice_clicado}
+                    self._arestas_selecionadas.clear()
 
                 self._arrastando_selecao = bool(
                     self._obter_vertices_para_mover())
@@ -1461,7 +1526,16 @@ class CanvasGrafo(QWidget):
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         pos_tela = event.position()
 
-        # 0. Pan do canvas (ativo em qualquer modo exceto Seleção)
+        # 0. Atualiza retângulo da seleção por região
+        if self._selecionando_area and self._inicio_selecao is not None:
+            retangulo = QRect(
+                self._inicio_selecao, pos_tela.toPoint()
+            ).normalized()
+            self._rubber_band.setGeometry(retangulo)
+            event.accept()
+            return
+
+        # 0.1 Pan do canvas (ativo em qualquer modo exceto Seleção)
         if self._fazendo_pan:
             if (
                 not self._pan_moveu
@@ -1566,6 +1640,23 @@ class CanvasGrafo(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
 
+        if (
+            self._selecionando_area
+            and event.button() == Qt.MouseButton.LeftButton
+            and self._inicio_selecao is not None
+        ):
+            retangulo_tela = QRect(
+                self._inicio_selecao, event.position().toPoint()).normalized()
+            self._rubber_band.hide()
+            self._selecionando_area = False
+            self._inicio_selecao = None
+
+            self._selecionar_na_regiao(retangulo_tela)
+            event.accept()
+            return
+
+        super().mouseReleaseEvent(event)
+
         if self._fazendo_pan:
             moveu = self._pan_moveu
             px, py = self._pan_pos_grafo
@@ -1595,6 +1686,7 @@ class CanvasGrafo(QWidget):
             self._vertice_ja_estava_selecionado = False
             self._houve_arraste = False
             self._restaurar_cursor_modo()
+            return
 
         if self._arrastando_aresta is not None:
             if self._aresta_ja_estava_selecionada and not self._houve_arraste:
@@ -1617,6 +1709,26 @@ class CanvasGrafo(QWidget):
                 self.vertice_hover_alterado.emit(None)
             self.update()
         super().leaveEvent(event)
+
+    def _selecionar_na_regiao(self, retangulo_tela: QRect) -> None:
+        """Seleciona vértices (e arestas entre eles) dentro da região arrastada."""
+        if retangulo_tela.width() < 3 and retangulo_tela.height() < 3:
+            return
+
+        canto1 = self._tela_para_grafo(QPointF(retangulo_tela.topLeft()))
+        canto2 = self._tela_para_grafo(QPointF(retangulo_tela.bottomRight()))
+        regiao_grafo = QRectF(canto1, canto2).normalized()
+
+        for vid, (vx, vy) in self.modelo.posicoes.items():
+            if regiao_grafo.contains(QPointF(vx, vy)):
+                self._vertices_selecionados.add(vid)
+
+        for u, v in self.modelo.grafo.edges():
+            if u in self._vertices_selecionados and v in self._vertices_selecionados:
+                self._arestas_selecionadas.add(self._normalizar_aresta(u, v))
+
+        self._atualizar_status_selecao()
+        self.update()
 
     def _atualizar_status_selecao(self) -> None:
         qtd_v = len(self._vertices_selecionados)

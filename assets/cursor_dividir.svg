@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <g transform="rotate(45 12 12)">
+    <!-- Contorno branco (halo) para contraste sobre arestas e vértices -->
+    <path d="M1.5 9.8 L9.5 9.8 L9.5 9 L20 9 A1.5 1.5 0 0 1 21.5 10.5 V13.5 A1.5 1.5 0 0 1 20 15 H9.5 V14.2 L5.2 14.2 Z"
+          stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" />
+
+    <!-- Lâmina do estilete (com ponta cortante) -->
+    <path d="M1.5 9.8 L9.5 9.8 V14.2 L5.2 14.2 Z"
+          fill="#f8fafc" stroke="#2563eb" stroke-width="1.3" stroke-linejoin="round" />
+    <!-- Marca de quebra (detalhe clássico de estilete) -->
+    <line x1="6.8" y1="9.9" x2="8.2" y2="14.1" stroke="#64748b" stroke-width="0.9" />
+
+    <!-- Cabo -->
+    <rect x="9.5" y="9" width="12" height="6" rx="1.4"
+          fill="#64748b" stroke="#475569" stroke-width="1.2" />
+
+    <!-- Botão deslizante da trava -->
+    <rect x="13" y="10.6" width="4.6" height="2.8" rx="0.9"
+          fill="#2563eb" stroke="#ffffff" stroke-width="0.7" />
+  </g>
+</svg>
