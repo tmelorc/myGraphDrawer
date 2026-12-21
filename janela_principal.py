@@ -2,6 +2,7 @@
 # todo: modo simplificar: cursor borracha
 # todo: modo dividir: cursor tesoura
 # bug: simplificar grafo parece não funcionar
+# bug: ao destacar comp. conexas e deletar tudo, os ids de cada comp. contunam destacados quando criados novos vertices; precisa limpar o destaque de alg. ao deletar tudo
 
 import numpy as np
 import sys
@@ -1329,7 +1330,14 @@ class JanelaPrincipal(QMainWindow):
             return
 
         self._registrar_undo(estado_antes, "Remover vértices isolados")
-        self.cena.reconstruir_do_modelo()
+
+        self.cena.reconstruir_do_modelo(resetar_camera=False)
+        # self.cena.limpar_selecao()
+        # self.cena._vertice_hover = None
+        # self.cena._aresta_hover = None
+        # self.cena.grafo_alterado.emit()
+        # self.cena.update()
+
         qtd = len(removidos)
         msg = (
             f"{qtd} vértice isolado removido."

@@ -615,11 +615,11 @@ class CanvasGrafo(QWidget):
         self._vertice_hover = None
         self._aresta_hover = None
         self._origem_aresta_recem_criada = False
-        # self.limpar_destaques_algoritmos()
 
         # Reinicia completamente o modelo (incluindo o contador de IDs) se o grafo ficou vazio
         if self.modelo.grafo.number_of_nodes() == 0:
             self.modelo.limpar()
+            self.limpar_destaques_algoritmos()
             self.mensagem_status.emit(
                 "Grafo deletado.", 3000)
 
@@ -630,7 +630,7 @@ class CanvasGrafo(QWidget):
         self.modelo.limpar()
         self.reconstruir_do_modelo()
 
-    def reconstruir_do_modelo(self) -> None:
+    def reconstruir_do_modelo(self, resetar_camera: bool = True) -> None:
         """Reconstrói a visualização do grafo a partir do modelo."""
         self._origem_aresta = None
         self._vertice_hover = None
@@ -638,8 +638,9 @@ class CanvasGrafo(QWidget):
         self._origem_aresta_recem_criada = False
         self.limpar_selecao()
         self.limpar_destaques_algoritmos()
-        self.resetar_pan()
-        self.resetar_zoom()
+        if resetar_camera:
+            self.resetar_pan()
+            self.resetar_zoom()
         self.grafo_alterado.emit()
         self.update()
 
@@ -658,10 +659,19 @@ class CanvasGrafo(QWidget):
                 f"Não foi possível aplicar o layout '{nome}': {exc}", 5000)
             return
 
+        # bug: não corrigiu ainda, fica estranho o zoom e centralizar
         pos = normalizar_layout(
             pos_nx,
             largura=float(max(400, self.width())),
             altura=float(max(300, self.height())))
+
+        # pos = {
+        #     vid: (
+        #         (x - self._offset.x()) / self._zoom,
+        #         (y - self._offset.y()) / self._zoom,
+        #     )
+        #     for vid, (x, y) in pos_tela.items()
+        # }
 
         self.animar_para_layout(pos, duracao_ms=500)
 
