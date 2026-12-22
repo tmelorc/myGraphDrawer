@@ -12,6 +12,10 @@ __pycache__/
 .vscode/
 
 # Arquivos gerados pelo usuário durante testes
+*.tex
+*.log
+*.aux
+*.pdf
 *.png
 *.json
 lixo.py

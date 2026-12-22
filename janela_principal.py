@@ -52,6 +52,7 @@ from layouts import LAYOUTS
 from sobre import DialogoSobre, info_app
 from docs.guia_usuario import DialogoGuiaUsuario
 from mensagens import conectar_status_bar, Mensagem, notificar, notificar_sequencia, definir_mensagem_principal
+from tikz import TikZ
 
 if getattr(sys, "frozen", False):
     # Pasta onde o PyInstaller extrai/guarda os recursos embutidos (assets/)
@@ -199,8 +200,13 @@ class JanelaPrincipal(QMainWindow):
     Janela principal do myGraphDrawer em PyQt6.
     """
 
+    _janelas_abertas: list["JanelaPrincipal"] = []
+
     def __init__(self) -> None:
         super().__init__()
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        JanelaPrincipal._janelas_abertas.append(self)
+
         self.setWindowTitle(info_app.TITULO_JANELA)
         self.resize(1200, 900)
 
@@ -209,6 +215,7 @@ class JanelaPrincipal(QMainWindow):
 
         self.modelo = ModeloGrafo()
         self.cena = CanvasGrafo(self.modelo, self)
+        self._config_tikz: dict = {}
 
         self.undo_stack = QUndoStack(self)
         self.undo_stack.setUndoLimit(30)
@@ -383,20 +390,28 @@ class JanelaPrincipal(QMainWindow):
     def _criar_acoes(self) -> None:
         # Ações do Menu Arquivo
         self.acao_novo = QAction(self.icones["novo"], "Novo Grafo", self)
+
+        self.acao_nova_janela = QAction("Nova Janela", self)
+        self.acao_nova_janela.setShortcut("Ctrl+Shift+N")
+        self.acao_nova_janela.triggered.connect(self.abrir_nova_janela)
+
         self.acao_abrir = QAction(self.icones["abrir"], "Abrir...", self)
         self.acao_salvar = QAction(self.icones["salvar"], "Salvar", self)
         self.acao_salvar_como = QAction("Salvar Como...", self)
         self.acao_exportar_csv = QAction(
-            self.icones["exportar"], "Exportar Matriz CSV...", self)
-        self.acao_exportar_png = QAction("Exportar PNG...", self)
+            "Exportar Matriz CSV...", self)  # self.icones["exportar"]
+        self.acao_exportar_png = QAction("Exportar Grafo PNG...", self)
+
+        self.acao_exportar_svg = QAction("Exportar Grafo SVG...", self)
+        # self.acao_exportar_svg.setShortcut("Ctrl+E")  # opcional
+        self.acao_exportar_svg.triggered.connect(self.exportar_svg)
+
+        self.acao_exportar_tikz = QAction("Exportar Grafo TikZ...", self)
+        self.acao_exportar_tikz.triggered.connect(self.exportar_tikz)
+
         self.acao_sair = QAction("Sair", self)
 
         # Ações do Menu Editar
-        # self.acao_desfazer = self.undo_stack.createUndoAction(self, "Desfazer")
-        # self.acao_desfazer.setShortcut(QKeySequence.StandardKey.Undo)
-
-        # self.acao_refazer = self.undo_stack.createRedoAction(self, "Refazer")
-        # self.acao_refazer.setShortcut(QKeySequence.StandardKey.Redo)
 
         self.acao_desfazer = self.undo_stack.createUndoAction(self, "Desfazer")
         self.acao_desfazer.setIcon(self.icones["desfazer"])
@@ -650,15 +665,19 @@ class JanelaPrincipal(QMainWindow):
         # MENU Arquivo
         menu_arquivo = barra_menu.addMenu("&Arquivo")
         menu_arquivo.addAction(self.acao_novo)
+        menu_arquivo.addAction(self.acao_nova_janela)
+        menu_arquivo.addSeparator()
         menu_arquivo.addAction(self.acao_abrir)
-        menu_arquivo.addAction(self.acao_salvar)
-        menu_arquivo.addAction(self.acao_salvar_como)
-        # Menu Arquivos Recentes
         self.menu_recentes = menu_arquivo.addMenu("Arquivos recentes")
         self._atualizar_menu_recentes()
         menu_arquivo.addSeparator()
+        menu_arquivo.addAction(self.acao_salvar)
+        menu_arquivo.addAction(self.acao_salvar_como)
+        menu_arquivo.addSeparator()
         menu_arquivo.addAction(self.acao_exportar_csv)
         menu_arquivo.addAction(self.acao_exportar_png)
+        menu_arquivo.addAction(self.acao_exportar_svg)
+        menu_arquivo.addAction(self.acao_exportar_tikz)
         menu_arquivo.addSeparator()
         menu_arquivo.addAction(self.acao_sair)
 
@@ -1391,6 +1410,12 @@ class JanelaPrincipal(QMainWindow):
         #     notificar_sequencia(Mensagem.NOVO_GRAFO, Mensagem.MODO_VERTICE)
         # self.statusBar().showMessage("Novo grafo criado.", 3000)
 
+    def abrir_nova_janela(self) -> None:
+        nova = JanelaPrincipal()
+        # Opcional: desloca levemente para não sobrepor exatamente a atual
+        nova.move(self.x() + 50, self.y() + 30)
+        nova.show()
+
     def _ao_criar_grafo(self) -> None:
         # Criar novo grafo
         print('função executada no grafo novo')
@@ -1547,7 +1572,50 @@ class JanelaPrincipal(QMainWindow):
             QMessageBox.critical(
                 self, "Erro", "Falha ao exportar a imagem PNG.")
 
-    # =========================================================================
+    def exportar_svg(self) -> None:
+        if self.modelo.grafo.number_of_nodes() == 0:
+            self.statusBar().showMessage(
+                "Não há vértices para exportar.", 3000
+            )
+            return
+
+        caminho, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar grafo como SVG",
+            "grafo.svg",
+            "Arquivos SVG (*.svg)",
+        )
+        if not caminho:
+            return
+
+        # Garante a extensão .svg se o usuário não digitar
+        if not caminho.lower().endswith(".svg"):
+            caminho += ".svg"
+
+        if self.cena.exportar_svg(caminho):
+            self.statusBar().showMessage(
+                f"Grafo SVG exportado para: {caminho}", 4000
+            )
+        else:
+            QMessageBox.warning(
+                self,
+                "Erro ao exportar",
+                f"Não foi possível salvar o arquivo SVG em:\n{caminho}",
+            )
+
+    def exportar_tikz(self) -> None:
+        if self.modelo.grafo.number_of_nodes() == 0:
+            self.statusBar().showMessage(
+                "Não há vértices para exportar.", 3000
+            )
+            return
+
+        dialogo = TikZ(self.modelo, config=self._config_tikz,  parent=self)
+
+        if dialogo.exec() == QDialog.DialogCode.Accepted:
+            self._config_tikz = dialogo.obter_configuracoes()
+
+    #  =========================================================================
     # 5. ATUALIZAÇÃO DE STATUS E SINCRONIA DE MODO
     # =========================================================================
 
@@ -1613,6 +1681,9 @@ class JanelaPrincipal(QMainWindow):
     def closeEvent(self, event) -> None:
         if getattr(self, "_dialogo_guia", None) is not None:
             self._dialogo_guia.close()
+
+        if self in JanelaPrincipal._janelas_abertas:
+            JanelaPrincipal._janelas_abertas.remove(self)
         super().closeEvent(event)
 
     def destacar_linha_vertice(self, vid: int | None) -> None:

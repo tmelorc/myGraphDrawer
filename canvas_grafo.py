@@ -7,10 +7,12 @@ import math
 import networkx as nx
 from contextlib import contextmanager
 from typing import Dict, List, Optional, Set, Tuple
-from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, pyqtSignal, QEasingCurve, QVariantAnimation, QAbstractAnimation
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, QSize, pyqtSignal, QEasingCurve, QVariantAnimation, QAbstractAnimation
 from PyQt6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen, QIcon, QCursor
 from PyQt6.QtWidgets import QWidget, QRubberBand
+from PyQt6.QtSvg import QSvgGenerator
 
+from sobre import info_app
 from modelo_grafo import ModeloGrafo
 from layouts import normalizar_layout, LAYOUTS
 from mensagens import Mensagem, notificar, notificar_sequencia, definir_mensagem_principal
@@ -1037,6 +1039,133 @@ class CanvasGrafo(QWidget):
     # 5. RENDERIZAÇÃO (COM DESTAQUE DE VIZINHANÇA)
     # =================================================================
 
+    def _calcular_bounding_box(self, margem: float = 24.0) -> Optional[QRectF]:
+        """Retorna a caixa envolvente do grafo em coordenadas do modelo, com margem."""
+        posicoes = self.modelo.posicoes
+        if not posicoes:
+            return None
+
+        xs = [x for x, _ in posicoes.values()]
+        ys = [y for _, y in posicoes.values()]
+        r = self.RAIO_VERTICE
+
+        min_x = min(xs) - r - margem
+        min_y = min(ys) - r - margem
+        max_x = max(xs) + r + margem
+        max_y = max(ys) + r + margem
+
+        return QRectF(min_x, min_y, max_x - min_x, max_y - min_y)
+
+    def _desenhar_grafo(self, painter: QPainter, incluir_hover: bool = True) -> None:
+        """Desenha arestas e vértices com as cores atuais."""
+        vizinhos_hover: Set[int] = set()
+        if incluir_hover and self._vertice_hover is not None and self._vertice_hover in self.modelo.grafo:
+            vizinhos_hover = set(
+                self.modelo.grafo.neighbors(self._vertice_hover))
+
+        arestas_ordenadas = sorted(
+            self.modelo.grafo.edges(),
+            key=lambda e: self._prioridade_aresta(e[0], e[1])
+        )
+
+        # 1. Arestas
+        for u, v in arestas_ordenadas:
+            chave = (min(u, v), max(u, v))
+            ax, ay = self.modelo.posicoes[u]
+            bx, by = self.modelo.posicoes[v]
+
+            incidente_no_hover = (
+                incluir_hover
+                and self._vertice_hover is not None
+                and (u == self._vertice_hover or v == self._vertice_hover)
+            )
+
+            if chave in self._arestas_selecionadas:
+                painter.setPen(self._pen_aresta_sel)
+            elif incluir_hover and (self._aresta_hover == chave or incidente_no_hover):
+                painter.setPen(self._pen_aresta_hover)
+            elif chave in self._cores_arestas_alg:
+                pen_alg = QPen(
+                    self._cores_arestas_alg[chave],
+                    4.5,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                )
+                painter.setPen(pen_alg)
+            else:
+                painter.setPen(self._pen_aresta)
+
+            painter.drawLine(QPointF(ax, ay), QPointF(bx, by))
+
+        # 2. Vértices
+        painter.setFont(self._fonte_vertice)
+        r = self.RAIO_VERTICE
+        diametro = r * 2
+
+        for vid in self.modelo.vertices_ordenados():
+            vx, vy = self.modelo.posicoes[vid]
+            rect = QRectF(vx - r, vy - r, diametro, diametro)
+
+            if self._origem_aresta == vid:
+                painter.setBrush(self._cor_origem_aresta)
+                painter.setPen(self._pen_borda_sel)
+            elif self._ultimo_vertice_poligonal == vid:
+                painter.setBrush(self._cor_poligonal)
+                painter.setPen(self._pen_borda_sel)
+            elif vid in self._vertices_selecionados:
+                painter.setBrush(self._cor_selecionado)
+                painter.setPen(self._pen_borda_sel)
+            elif incluir_hover and self._vertice_hover == vid:
+                painter.setBrush(self._cor_vertice_hover)
+                painter.setPen(self._pen_borda_destaque)
+            elif incluir_hover and vid in vizinhos_hover:
+                painter.setBrush(self._cor_vertice_vizinho)
+                painter.setPen(self._pen_borda_destaque)
+            elif vid in self._cores_vertices_alg:
+                painter.setBrush(self._cores_vertices_alg[vid])
+                painter.setPen(self._pen_borda_vertice)
+            else:
+                painter.setBrush(self._cor_vertice)
+                painter.setPen(self._pen_borda_vertice)
+
+            painter.drawEllipse(rect)
+
+            painter.setPen(self._pen_texto)
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(vid))
+
+    def exportar_svg(self, caminho_arquivo: str, margem: float = 24.0) -> bool:
+        """Exporta o grafo atual para um arquivo SVG limpo, limitado ao bounding box."""
+        bbox = self._calcular_bounding_box(margem=margem)
+        if bbox is None:
+            return False
+
+        largura = max(1, int(math.ceil(bbox.width())))
+        altura = max(1, int(math.ceil(bbox.height())))
+
+        gerador = QSvgGenerator()
+        gerador.setFileName(caminho_arquivo)
+        gerador.setSize(QSize(largura, altura))
+        gerador.setViewBox(QRectF(0.0, 0.0, float(largura), float(altura)))
+        gerador.setTitle("Grafo")
+        gerador.setDescription(f"Grafo exportado pelo {info_app.NOME}")
+
+        painter = QPainter()
+        if not painter.begin(gerador):
+            return False
+
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        # cor do fundo
+        # painter.fillRect(QRectF(0.0, 0.0, largura, altura), self._cor_fundo)
+
+        # Translada para que o canto superior esquerdo do bounding box fique em (0, 0)
+        painter.translate(-bbox.left(), -bbox.top())
+
+        self._desenhar_grafo(painter, incluir_hover=False)
+
+        painter.end()
+        return True
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self.centralizar_grafo()
@@ -1080,68 +1209,70 @@ class CanvasGrafo(QWidget):
             key=lambda e: self._prioridade_aresta(e[0], e[1])
         )
 
-        # 1. Arestas
-        for u, v in self.arestas_ordenadas:
-            chave = (min(u, v), max(u, v))
-            ax, ay = self.modelo.posicoes[u]
-            bx, by = self.modelo.posicoes[v]
+        self._desenhar_grafo(painter, incluir_hover=True)
 
-            # aresta uv incide no vértice hover?
-            incidente_no_hover = (
-                self._vertice_hover is not None and (
-                    u == self._vertice_hover or v == self._vertice_hover)
-            )
+        # # 1. Arestas
+        # for u, v in self.arestas_ordenadas:
+        #     chave = (min(u, v), max(u, v))
+        #     ax, ay = self.modelo.posicoes[u]
+        #     bx, by = self.modelo.posicoes[v]
 
-            if chave in self._arestas_selecionadas:
-                painter.setPen(self._pen_aresta_sel)
-            elif self._aresta_hover == chave or incidente_no_hover:
-                painter.setPen(self._pen_aresta_hover)
-            elif chave in self._cores_arestas_alg:
-                pen_alg = QPen(
-                    self._cores_arestas_alg[chave], 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-                painter.setPen(pen_alg)
-            else:
-                painter.setPen(self._pen_aresta)
+        #     # aresta uv incide no vértice hover?
+        #     incidente_no_hover = (
+        #         self._vertice_hover is not None and (
+        #             u == self._vertice_hover or v == self._vertice_hover)
+        #     )
 
-            painter.drawLine(int(ax), int(ay), int(bx), int(by))
+        #     if chave in self._arestas_selecionadas:
+        #         painter.setPen(self._pen_aresta_sel)
+        #     elif self._aresta_hover == chave or incidente_no_hover:
+        #         painter.setPen(self._pen_aresta_hover)
+        #     elif chave in self._cores_arestas_alg:
+        #         pen_alg = QPen(
+        #             self._cores_arestas_alg[chave], 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        #         painter.setPen(pen_alg)
+        #     else:
+        #         painter.setPen(self._pen_aresta)
 
-        # 2. Vértices
-        painter.setFont(self._fonte_vertice)
-        r = self.RAIO_VERTICE
-        diametro = r * 2
+        #     painter.drawLine(int(ax), int(ay), int(bx), int(by))
 
-        for vid in self.modelo.vertices_ordenados():
-            vx, vy = self.modelo.posicoes[vid]
-            x_esq = int(vx - r)
-            y_topo = int(vy - r)
+        # # 2. Vértices
+        # painter.setFont(self._fonte_vertice)
+        # r = self.RAIO_VERTICE
+        # diametro = r * 2
 
-            if self._origem_aresta == vid:
-                painter.setBrush(self._cor_origem_aresta)
-                painter.setPen(self._pen_borda_sel)
-            elif self._ultimo_vertice_poligonal == vid:
-                painter.setBrush(self._cor_poligonal)
-                painter.setPen(self._pen_borda_sel)
-            elif vid in self._vertices_selecionados:
-                painter.setBrush(self._cor_selecionado)
-                painter.setPen(self._pen_borda_sel)
-            elif self._vertice_hover == vid:
-                painter.setBrush(self._cor_vertice_hover)
-                painter.setPen(self._pen_borda_destaque)
-            elif vid in vizinhos_hover:
-                painter.setBrush(self._cor_vertice_vizinho)
-                painter.setPen(self._pen_borda_destaque)
-            elif vid in self._cores_vertices_alg:
-                painter.setBrush(self._cores_vertices_alg[vid])
-                painter.setPen(self._pen_borda_vertice)
-            else:
-                painter.setBrush(self._cor_vertice)
-                painter.setPen(self._pen_borda_vertice)
+        # for vid in self.modelo.vertices_ordenados():
+        #     vx, vy = self.modelo.posicoes[vid]
+        #     x_esq = int(vx - r)
+        #     y_topo = int(vy - r)
 
-            painter.drawEllipse(x_esq, y_topo, diametro, diametro)
+        #     if self._origem_aresta == vid:
+        #         painter.setBrush(self._cor_origem_aresta)
+        #         painter.setPen(self._pen_borda_sel)
+        #     elif self._ultimo_vertice_poligonal == vid:
+        #         painter.setBrush(self._cor_poligonal)
+        #         painter.setPen(self._pen_borda_sel)
+        #     elif vid in self._vertices_selecionados:
+        #         painter.setBrush(self._cor_selecionado)
+        #         painter.setPen(self._pen_borda_sel)
+        #     elif self._vertice_hover == vid:
+        #         painter.setBrush(self._cor_vertice_hover)
+        #         painter.setPen(self._pen_borda_destaque)
+        #     elif vid in vizinhos_hover:
+        #         painter.setBrush(self._cor_vertice_vizinho)
+        #         painter.setPen(self._pen_borda_destaque)
+        #     elif vid in self._cores_vertices_alg:
+        #         painter.setBrush(self._cores_vertices_alg[vid])
+        #         painter.setPen(self._pen_borda_vertice)
+        #     else:
+        #         painter.setBrush(self._cor_vertice)
+        #         painter.setPen(self._pen_borda_vertice)
 
-            painter.setPen(self._pen_texto)
-            painter.drawText(x_esq, y_topo, diametro, diametro,
-                             Qt.AlignmentFlag.AlignCenter, str(vid))
+        #     painter.drawEllipse(x_esq, y_topo, diametro, diametro)
+
+        #     painter.setPen(self._pen_texto)
+        #     painter.drawText(x_esq, y_topo, diametro, diametro,
+        #                      Qt.AlignmentFlag.AlignCenter, str(vid))
 
         # 3. Ponto animado percorrendo o caminho destacado
         pos_ponto = self._calcular_posicao_ponto_animado()
