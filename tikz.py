@@ -24,7 +24,7 @@ class TikZ(QDialog):
         self.parent = parent
         self.modelo = modelo
         self._config_inicial = dict(config or {})
-        print(self._config_inicial)
+        # print(self._config_inicial)
 
         self.setWindowTitle("Exportar TikZ")
         self.resize(620, 420)
@@ -105,8 +105,13 @@ class TikZ(QDialog):
         self.combo_classe.addItems(["standalone", "article", "report"])
         layout.addRow("Classe do documento:", self.combo_classe)
 
+        # Fonte do documento TeX
+        self.combo_font_size = QComboBox()
+        self.combo_font_size.addItems(["10pt", "11pt", "12pt"])
+        layout.addRow("Fonte do documento:", self.combo_font_size)
+
         # Grupo de pacotes opcionais
-        grupo_pacotes = QGroupBox("Pacotes")
+        grupo_pacotes = QGroupBox("Pacotes extras:")
         layout_pacotes = QVBoxLayout(grupo_pacotes)
 
         self.checkboxes_pacotes: dict[str, QCheckBox] = {}
@@ -132,7 +137,12 @@ class TikZ(QDialog):
 
     def _gerar_preambulo(self) -> list[str]:
         classe = self.combo_classe.currentText()
-        linhas = [f"\\documentclass{{{classe}}}"]
+        fonte = self.combo_font_size.currentText()
+        borda = "border=5mm" if classe == "standalone" else ""
+
+        opcoes = ",".join(filter(None, [fonte, borda]))
+        linhas = [f"\\documentclass[{opcoes}]{{{classe}}}"] if opcoes else [
+            f"\\documentclass{{{classe}}}"]
 
         # Pacotes padrão ou opcionais
         linhas.append(r"\usepackage{tikz}")
